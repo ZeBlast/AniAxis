@@ -5,8 +5,9 @@ Plot the anime you have watched on two axes: forgettable to memorable, and disli
 **Open it: https://zeblast.github.io/AniAxis/**
 
 1. Enter your AniList username and press **Sync**. Your list needs to be public.
-2. Drag shows onto the chart.
+2. Click a show to place it, or drag it onto the chart. A clicked show starts at the height of your score.
 3. Click a show for its details, or to place it precisely.
+4. Scroll, pinch or use the buttons to zoom, and drag empty space to move around.
 
 Syncing again only adds new shows. Your chart is saved in your browser and stays there until you erase it from the menu or clear the browser's site data. Use **Menu → Back up to a file** to keep a copy or move to another device.
 

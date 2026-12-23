@@ -96,7 +96,11 @@
   #top { grid-area:1/2; color:var(--y); } #bottom { grid-area:3/2; color:var(--muted); }
   #left { grid-area:2/1; writing-mode:vertical-rl; transform:rotate(180deg); color:var(--muted); }
   #right { grid-area:2/3; writing-mode:vertical-rl; color:var(--x); }
-  #chart { grid-area:2/2; position:relative; border:1px solid var(--line); border-radius:12px; min-height:0;
+  #chart { grid-area:2/2; position:relative; border:1px solid var(--line); border-radius:12px; min-width:0; min-height:0; touch-action:none; background:var(--panel); }
+  /* clip, not hidden: a hidden box can still be scrolled by keyboard focus */
+  #chart.zoomed { overflow:clip; cursor:grab; }
+  #chart.panning, #chart.panning .pin { cursor:grabbing; }
+  #world { position:absolute; border-radius:11px;
     background:
       linear-gradient(to right, var(--line), var(--x)) center/100% 2px no-repeat,
       linear-gradient(to top, var(--line), var(--y)) center/2px 100% no-repeat,
@@ -104,6 +108,9 @@
       linear-gradient(to right, transparent 50%, light-dark(#434bdf24,#7f88ff30)),
       linear-gradient(to top, transparent 50%, light-dark(#ff5c7830,#ff5c7830)), var(--panel); }
   #chart.over { box-shadow:0 0 0 2px var(--x); }
+  .zoom { grid-area:1/2/2/4; justify-self:end; align-self:center; z-index:1; display:flex; gap:4px; }
+  .zoom button { padding:2px 9px; font-size:13px; background:var(--panel); }
+  #zoomReset { min-width:56px; font-variant-numeric:tabular-nums; }
   .quad { position:absolute; color:var(--muted); font-size:13px; font-weight:600; pointer-events:none; padding:10px 14px; }
   #welcome { position:absolute; inset:0; display:grid; place-content:center; text-align:center; padding:20px; pointer-events:none; }
   #welcome p { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 22px; max-width:380px; }
@@ -123,6 +130,7 @@
 
   #details { border-left:1px solid var(--line); overflow-y:auto; padding:16px; gap:16px; }
   #details > * { flex:none; }
+  #details.none { place-content:center; text-align:center; color:var(--muted); }
   .head { display:flex; gap:14px; }
   .head img { width:104px; height:150px; object-fit:cover; border-radius:8px; flex:none; }
   .head h2 { font-size:17px; line-height:1.25; overflow-wrap:anywhere; }
@@ -146,7 +154,7 @@
   dialog::backdrop { background:#0f1122a0; }
   dialog form { display:flex; flex-direction:column; gap:12px; }
   dialog h2 { font-size:18px; }
-  @media (max-width:1100px) { #details { position:fixed; right:0; top:0; bottom:0; z-index:30; box-shadow:-10px 0 30px var(--shadow); } }
+  @media (max-width:1100px) { #details.none { display:none; } #details { position:fixed; right:0; top:0; bottom:0; z-index:30; box-shadow:-10px 0 30px var(--shadow); } }
   @media (max-width:760px) {
     main { flex-direction:column-reverse; }
     #aside { width:auto; height:48%; border-right:0; border-top:1px solid var(--line); }
@@ -215,11 +223,12 @@
   <section class="stage" aria-label="Chart">
     <input type="text" class="end" id="top" aria-label="Top label">
     <input type="text" class="end" id="left" aria-label="Left label">
-    <div id="chart"></div>
+    <div class="zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomReset" title="Show the whole chart">100%</button><button id="zoomIn" aria-label="Zoom in">+</button></div>
+    <div id="chart"><div id="world"></div></div>
     <input type="text" class="end" id="right" aria-label="Right label">
     <input type="text" class="end" id="bottom" aria-label="Bottom label">
   </section>
-  <aside id="details" aria-label="Show details" hidden></aside>
+  <aside id="details" aria-label="Show details"></aside>
 </main>
 <div id="tip" hidden></div>
 <div id="toast" role="status" hidden></div>
@@ -447,7 +456,7 @@ function drawList() {
   if (!rows.length) $('list').append(el('div', { className: 'empty', textContent:
     !Object.keys(shows).length ? 'Your shows will appear here after you sync.'
       : !$('clear').hidden ? 'No shows here match your filters.'
-      : view === 'todo' ? 'Everything is on the chart.' : 'Nothing on the chart yet. Drag a show over from To place.' }));
+      : view === 'todo' ? 'Everything is on the chart.' : 'Nothing on the chart yet. Click a show in To place, or drag it over.' }));
 }
 
 function keepFocus(box, draw) {
@@ -468,9 +477,8 @@ function setPin(pin, p) { pin.style.left = p.x * 100 + '%'; pin.style.top = p.y 
 function drawChart() {
   const { user, shows, places } = acc();
   const test = matcher();
-  const chart = $('chart');
-  $('tip').hidden = true;
-  chart.style.setProperty('--w', state.size + 'px');
+  const world = $('world');
+  applyZoom();
   const extras = [];
   if (ENDS.every(e => state.labels[e] === DEFAULTS[e])) { // captions only make sense for the standard axes
     for (const [text, v, h] of [['Liked, but forgettable', 'top', 'left'], ['Favorites', 'top', 'right'],
@@ -480,8 +488,8 @@ function drawChart() {
       extras.push(q);
     }
   }
-  if (!user) extras.push(el('div', { id: 'welcome' }, el('p', {}, 'Enter your AniList username at the top and press Sync, then drag your shows onto the chart.')));
-  keepFocus(chart, () => chart.replaceChildren(...extras, ...Object.entries(places).map(([id, p]) => {
+  if (!user) extras.push(el('div', { id: 'welcome' }, el('p', {}, 'Enter your AniList username at the top and press Sync, then click or drag your shows onto the chart.')));
+  keepFocus(world, () => world.replaceChildren(...extras, ...Object.entries(places).map(([id, p]) => {
     const s = shows[id];
     const pin = el('button', { className: pinClass(s) + (s.id === selected ? ' selected' : '') + (test(s) ? '' : ' dim'),
       ariaLabel: `${s.title}, ${statusName(s)}${s.score ? `, scored ${s.score}` : ''}` }, cover(s));
@@ -502,8 +510,8 @@ function drawChart() {
 function drawDetails() {
   const { shows, places } = acc();
   const s = shows[selected], box = $('details');
-  box.hidden = !s;
-  if (!s) return;
+  box.classList.toggle('none', !s); // the column stays, so the plot keeps its size
+  if (!s) return box.replaceChildren(acc().user ? 'Select a show to see its details.' : '');
   const p = places[s.id];
   const fact = (name, value) => value ? [el('dt', { textContent: name }), el('dd', { textContent: value })] : [];
   const score = (value, name) => el('div', {}, el('b', { textContent: value }), name);
@@ -534,7 +542,7 @@ function drawDetails() {
       score(diff === null ? '–' : signed(diff), 'Difference')),
     p ? el('div', {}, el('h3', { textContent: 'Position' }), slider('x', state.labels.right || 'Horizontal'), slider('y', state.labels.top || 'Vertical'),
         el('button', { textContent: 'Remove from chart', onclick: () => unplace(s.id) }))
-      : el('button', { className: 'primary', textContent: 'Place on chart', onclick: () => place(s.id, { x: .5, y: .5 }) }),
+      : el('button', { className: 'primary', textContent: 'Place on chart', onclick: () => pick(s.id) }),
     el('dl', {},
       fact('Watched', s.progress !== undefined && `${s.progress}${s.episodes ? ` of ${s.episodes}` : ''} episodes`),
       fact('Rewatches', s.repeat),
@@ -553,7 +561,120 @@ function drawDetails() {
   ].filter(Boolean));
 }
 
+/* ---------- Zoom ----------
+   The plot frame never changes size. #world inside it grows with zoom, and x,y is the point of the chart at the frame's center. */
+const MAX_ZOOM = 8;
+const cam = { zoom: 1, x: .5, y: .5 };
+const pinWidth = () => state.size * Math.sqrt(cam.zoom); // covers grow slower than the gaps, so crowded spots open up
+
+function applyZoom() {
+  const half = .5 / cam.zoom, world = $('world').style;
+  cam.x = Math.min(1 - half, Math.max(half, cam.x));
+  cam.y = Math.min(1 - half, Math.max(half, cam.y));
+  world.width = world.height = cam.zoom * 100 + '%';
+  world.left = (.5 - cam.x * cam.zoom) * 100 + '%';
+  world.top = (.5 - cam.y * cam.zoom) * 100 + '%';
+  $('chart').style.setProperty('--w', pinWidth() + 'px');
+  $('chart').classList.toggle('zoomed', cam.zoom > 1);
+  $('zoomReset').textContent = Math.round(cam.zoom * 100) + '%';
+  $('zoomOut').disabled = $('zoomReset').disabled = cam.zoom <= 1;
+  $('zoomIn').disabled = cam.zoom >= MAX_ZOOM;
+  $('tip').hidden = true;
+}
+
+// Zoom while keeping the chart point under (clientX, clientY) still. Defaults to the frame's center.
+function zoomBy(factor, clientX, clientY) {
+  const r = $('chart').getBoundingClientRect();
+  const fx = clientX === undefined ? 0 : (clientX - r.left) / r.width - .5, fy = clientY === undefined ? 0 : (clientY - r.top) / r.height - .5;
+  const before = cam.zoom;
+  cam.zoom = Math.min(MAX_ZOOM, Math.max(1, before * factor));
+  if (cam.zoom < 1.01) cam.zoom = 1;
+  cam.x += fx / before - fx / cam.zoom;
+  cam.y += fy / before - fy / cam.zoom;
+  applyZoom();
+}
+function panBy(dx, dy) {
+  const r = $('chart').getBoundingClientRect();
+  cam.x -= dx / r.width / cam.zoom;
+  cam.y -= dy / r.height / cam.zoom;
+  applyZoom();
+}
+function reveal(p) { // bring a position into view if zoom has it off screen
+  const reach = .45 / cam.zoom;
+  if (Math.abs(p.x - cam.x) > reach || Math.abs(p.y - cam.y) > reach) { cam.x = p.x; cam.y = p.y; applyZoom(); }
+}
+
+$('chart').addEventListener('wheel', e => {
+  e.preventDefault();
+  const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+  zoomBy(Math.exp(-Math.max(-150, Math.min(150, delta)) * (e.ctrlKey ? .01 : .002)), e.clientX, e.clientY); // ctrlKey marks a trackpad pinch
+}, { passive: false });
+$('zoomIn').onclick = () => zoomBy(1.5);
+$('zoomOut').onclick = () => zoomBy(1 / 1.5);
+$('zoomReset').onclick = () => zoomBy(0);
+
+// Drag empty space to pan; two fingers pinch.
+const fingers = new Map();
+$('chart').addEventListener('pointerdown', e => {
+  if (e.button !== 0 || e.target.closest('.pin')) return;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  $('chart').classList.toggle('panning', cam.zoom > 1);
+});
+addEventListener('pointermove', e => {
+  const old = fingers.get(e.pointerId);
+  if (!old) return;
+  const now = { x: e.clientX, y: e.clientY };
+  const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+  if (other) {
+    const gap = p => Math.max(1, Math.hypot(p.x - other.x, p.y - other.y));
+    zoomBy(gap(now) / gap(old), (now.x + other.x) / 2, (now.y + other.y) / 2);
+    panBy((now.x - old.x) / 2, (now.y - old.y) / 2);
+  } else panBy(now.x - old.x, now.y - old.y);
+  fingers.set(e.pointerId, now);
+});
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => {
+  if (fingers.delete(e.pointerId) && !fingers.size) $('chart').classList.remove('panning');
+});
+
 /* ---------- Moving shows ---------- */
+// Clicking a show selects it, and puts it on the chart first if it is not there yet.
+function pick(id) {
+  if (!acc().places[id]) {
+    acc().places[id] = freeSpot(acc().shows[id]);
+    save();
+  }
+  select(id);
+  reveal(acc().places[id]);
+}
+
+// Start from the show's score on the Like axis (middle if not scored) and from the middle of the Memorable axis,
+// then take the nearest spot that does not cover another show.
+function freeSpot(s) {
+  const base = { x: .5, y: s.score ? .95 - (s.score - 1) / 9 * .9 : .5 };
+  const r = $('world').getBoundingClientRect();
+  const w = pinWidth() * 1.15 / r.width, h = pinWidth() * 1.75 / r.height;
+  const taken = Object.values(acc().places);
+  const spots = [];
+  for (let col = -10; col <= 10; col++) for (let row = -4; row <= 4; row++) {
+    const p = { x: base.x + col * w, y: base.y + row * h };
+    if (p.x >= .03 && p.x <= .97 && p.y >= .03 && p.y <= .97) spots.push({ p, cost: Math.abs(col) + Math.abs(row) * 3 });
+  }
+  spots.sort((a, b) => a.cost - b.cost);
+  const free = spots.find(({ p }) => !taken.some(t => Math.abs(t.x - p.x) < w * .95 && Math.abs(t.y - p.y) < h * .95));
+  return free ? free.p : { x: base.x, y: clamp(base.y) };
+}
+
+// A click on empty space deselects. Judged from where the press began, so finishing a drag or pan never counts.
+let press = null;
+addEventListener('pointerdown', e => {
+  press = e.button === 0 && !e.target.closest('.pin, .item, #details:not(.none), #toast, dialog, #menu, button, input, select, label, summary')
+    ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+});
+addEventListener('pointerup', e => {
+  if (press?.id === e.pointerId && selected !== null && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) select(null);
+  if (press?.id === e.pointerId) press = null;
+});
+
 function select(id) { if (id !== selected) $('details').scrollTop = 0; selected = id; render(); }
 function place(id, p) { acc().places[id] = { x: clamp(p.x), y: clamp(p.y) }; save(); render(); }
 function unplace(id) {
@@ -587,7 +708,7 @@ function draggable(node, id) {
         if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 4) return;
         const s = acc().shows[id];
         ghost = el('div', { className: pinClass(s) + ' ghost' }, cover(s));
-        ghost.style.setProperty('--w', state.size + 'px');
+        ghost.style.setProperty('--w', pinWidth() + 'px');
         document.body.append(ghost);
         if (onChart) node.style.visibility = 'hidden';
         $('tip').hidden = true;
@@ -607,9 +728,9 @@ function draggable(node, id) {
       node.style.visibility = '';
       ghost?.remove();
       if (e.type === 'pointercancel') return;
-      if (!ghost) select(id);
+      if (!ghost) pick(id);
       else if (inside(e, $('chart'))) {
-        const c = $('chart').getBoundingClientRect();
+        const c = $('world').getBoundingClientRect();
         place(id, { x: (e.clientX + dx - c.left) / c.width, y: (e.clientY + dy - c.top) / c.height });
       } else if (onChart && inside(e, $('aside'))) unplace(id);
     };
@@ -618,7 +739,7 @@ function draggable(node, id) {
     addEventListener('pointercancel', end);
   });
   node.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(id); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(id); }
   });
 }
 
@@ -626,6 +747,11 @@ function draggable(node, id) {
 addEventListener('keydown', e => {
   if (e.target.matches('input, select') || $('wipeBox').open) return;
   if (e.key === 'Escape') { $('menu').open = false; return select(null); }
+  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key === '+' || e.key === '=') return zoomBy(1.5);
+    if (e.key === '-') return zoomBy(1 / 1.5);
+    if (e.key === '0') return zoomBy(0);
+  }
   const p = acc().places[selected];
   if (!p) return;
   if (e.key === 'Delete') return unplace(selected);
@@ -741,7 +867,7 @@ $('clear').onclick = () => {
   for (const id of Object.keys(TESTS)) $(id).type === 'checkbox' ? $(id).checked = false : $(id).value = '';
   render();
 };
-$('size').oninput = e => { state.size = Number(e.target.value); $('chart').style.setProperty('--w', state.size + 'px'); };
+$('size').oninput = e => { state.size = Number(e.target.value); applyZoom(); };
 $('size').onchange = save;
 for (const end of ENDS) {
   $(end).oninput = e => { state.labels[end] = e.target.value; save(); };
