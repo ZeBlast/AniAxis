@@ -129,10 +129,12 @@
   .pin.dim { opacity:.14; }
   .pin:hover { z-index:5; opacity:1; }
   .pin.selected { z-index:6; opacity:1; outline:3px solid var(--x); }
-  .pin b { position:absolute; left:50%; transform:translateX(-50%); font:800 10px/14px Manrope, system-ui, sans-serif; padding:0 4px; border-radius:4px; white-space:nowrap; pointer-events:none; }
-  .pin b.score { bottom:-6px; background:var(--panel); color:var(--text); box-shadow:0 0 0 1px var(--line); }
-  .pin b.score + b.drop { top:calc(100% + 9px); }
-  .pin b.drop { top:calc(100% + 4px); background:var(--drop); color:var(--on-drop); }
+  .badges { position:absolute; left:50%; bottom:-6px; transform:translateX(-50%); display:flex; gap:2px; pointer-events:none; }
+  .pin b { font:800 10px/14px Manrope, system-ui, sans-serif; padding:0 4px; border-radius:4px; white-space:nowrap; background:var(--panel); color:var(--text); box-shadow:0 0 0 1px var(--line); }
+  .pin b.drop { display:grid; place-content:center; height:14px; background:var(--drop); color:var(--on-drop); }
+  /* Dropped is marked with a "stop" square, as on a media player */
+  .drop::before, .tag.dropped::before { content:""; display:inline-block; width:7px; height:7px; border-radius:1.5px; background:currentColor; }
+  .tag.dropped::before { margin-right:5px; }
   .ghost { position:fixed; pointer-events:none; z-index:40; opacity:.9; }
   #tip { position:fixed; z-index:35; pointer-events:none; background:var(--raised); border:1px solid var(--line); border-radius:8px; padding:7px 10px; max-width:240px; box-shadow:0 8px 20px var(--shadow); font-size:13px; }
 
@@ -477,8 +479,9 @@ function keepFocus(box, draw) {
 
 const cover = s => [
   s.cover ? el('img', { src: s.cover, alt: '' }) : el('span', { textContent: s.title }),
-  s.score > 0 && el('b', { className: 'score', textContent: `★ ${s.score}` }),
-  isDropped(s) && el('b', { className: 'drop', textContent: 'Dropped' })
+  el('div', { className: 'badges' },
+    s.score > 0 && el('b', { textContent: `★ ${s.score}` }),
+    isDropped(s) && el('b', { className: 'drop' }))
 ];
 const pinClass = s => 'pin' + (isDropped(s) ? ' dropped' : '');
 
@@ -667,7 +670,7 @@ function pick(id) {
 function freeSpot(s) {
   const base = { x: .5, y: s.score ? .95 - (s.score - 1) / 9 * .9 : .5 };
   const r = $('world').getBoundingClientRect();
-  const w = pinWidth() * 1.15 / r.width, h = (pinWidth() * 1.5 + 26) / r.height; // 26px leaves room for the labels below a cover
+  const w = pinWidth() * 1.15 / r.width, h = (pinWidth() * 1.5 + 14) / r.height; // 14px leaves room for the badges on a cover's bottom edge
   const taken = Object.values(acc().places);
   const spots = [];
   for (let col = -10; col <= 10; col++) for (let row = -4; row <= 4; row++) {
