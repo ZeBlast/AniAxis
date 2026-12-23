@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AniAxis</title>
 <meta name="description" content="Plot the anime on your AniList by how memorable it was and how much you liked it.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -165,13 +165,101 @@
   dialog form { display:flex; flex-direction:column; gap:12px; }
   dialog h2 { font-size:18px; }
   @media (max-width:1100px) { #details.none { display:none; } #details { position:fixed; right:0; top:0; bottom:0; z-index:30; box-shadow:-10px 0 30px var(--shadow); } }
-  @media (max-width:760px) {
-    main { flex-direction:column-reverse; }
-    #aside { width:auto; height:48%; border-right:0; border-top:1px solid var(--line); }
-    #more { max-height:22vh; }
-    .stats, .size { display:none; }
-    #details { width:min(340px,100%); }
+  .phone, .menu .phone, .grip, #sheetBar { display:none; }
+  body { touch-action:manipulation; overscroll-behavior:none; -webkit-tap-highlight-color:transparent; }
+  #chart, .item { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  .menu > div { max-height:calc(100dvh - 80px); overflow-y:auto; }
+  .menu > div > .size, .menu > div > .stats, .menu > div > #account { margin:0 0 6px; padding:8px 12px; width:100%; }
+  .menu > div > .size input { flex:1; width:auto; }
+  .menu > div > .stats { flex-wrap:wrap; gap:4px 14px; }
+  .menu > div > #account { min-height:44px; }
+
+  /* Touch: finger-sized targets, and 16px fields so iOS does not zoom the page on focus */
+  @media (pointer:coarse) {
+    button, summary, select, input:not([type=range],[type=checkbox],[type=radio]) { min-height:42px; }
+    .pin { min-height:0; }
+    .chips button { min-height:36px; padding:4px 14px; font-size:13px; }
+    .zoom button { min-width:40px; min-height:34px; }
+    .edit { min-height:34px; }
+    input[type=range] { height:34px; }
+    input[type=checkbox], input[type=radio] { width:20px; height:20px; }
+    input:not([type=range]), select, .grid select, .grid input { font-size:16px; }
+    #more summary { min-height:0; padding:9px 0; }
+    .menu summary { display:flex; align-items:center; }
+    .stage .end:read-only { font-size:14px; min-height:0; }
   }
+
+  /* Phones held sideways: keep the columns, save height */
+  @media (max-height:500px) {
+    header { padding:5px max(12px, env(safe-area-inset-right)) 5px max(12px, env(safe-area-inset-left)); flex-wrap:nowrap; }
+    header .menu { margin-left:auto; }
+    #aside { width:clamp(210px, 32vw, 300px); overflow-y:auto; padding-left:env(safe-area-inset-left); }
+    #aside .controls, #list { flex:none; overflow:visible; }
+    #more { max-height:none; }
+    .stage { grid-template-columns:28px 1fr 28px; grid-template-rows:36px 1fr 26px; padding:2px; }
+    main { position:relative; }
+    /* over the list rather than the plot, so the show being placed stays in view */
+    #details { position:absolute; left:0; right:auto; top:0; bottom:0; z-index:20; width:clamp(210px, 32vw, 300px); padding:10px 14px 14px calc(14px + env(safe-area-inset-left)); gap:12px; border:0; border-right:1px solid var(--line); box-shadow:none; }
+    #details.none { display:none; }
+    #details .close { position:sticky; top:0; z-index:1; margin-bottom:-54px; }
+    .head { padding-right:76px; }
+    .head img { width:44px; height:62px; }
+    .head h2 { font-size:15px; }
+    .position { order:0; }
+  }
+
+  /* Phones held upright: the plot fills the screen, lists and details are sheets over its bottom edge */
+  @media (max-width:760px) and (min-height:501px) {
+    .phone, .menu .phone { display:block; }
+    .tag.phone { display:inline-block; }
+    header { padding:calc(8px + env(safe-area-inset-top)) 12px 8px; flex-wrap:nowrap; gap:10px; }
+    h1 span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    #load { flex:1; min-width:0; }
+    #user { flex:1; width:0; }
+    main { flex-direction:column; padding-bottom:calc(62px + env(safe-area-inset-bottom)); }
+    .nouser main { padding-bottom:env(safe-area-inset-bottom); }
+    .nouser #aside { display:none; }
+    .stage { grid-template-columns:28px 1fr 28px; grid-template-rows:46px 1fr 28px; padding:0 2px 4px; transform:translateY(calc(var(--dodge, 0) * -1px)); transition:transform .2s; }
+    .stage .end { padding:2px; }
+    .edit { display:none; margin-left:4px; }
+    .stage.editing .edit { display:block; }
+    .stage.editing .zoom { display:none; }
+    .stage.editing #top { margin:2px 0 2px 70px; }
+    .quad { font-size:11px; padding:7px 8px; max-width:44%; }
+
+    #aside { position:fixed; left:0; right:0; bottom:0; width:auto; height:76dvh; z-index:20; border:0; border-top:1px solid var(--line); border-radius:18px 18px 0 0; box-shadow:0 -8px 30px var(--shadow);
+      transform:translateY(calc(100% - 62px - env(safe-area-inset-bottom))); transition:transform .25s; }
+    #aside.open { transform:none; }
+    #aside.swiping, #details.swiping { transition:none; }
+    #sheetBar { display:flex; flex:none; align-items:center; justify-content:space-between; height:62px; padding:12px 18px 4px; background:none; border:0; border-radius:18px; font-weight:700; font-size:15px; touch-action:none; position:relative; }
+    #sheetBar::before, .grip::before { content:""; position:absolute; top:8px; left:50%; width:38px; height:4px; margin-left:-19px; border-radius:2px; background:var(--muted); opacity:.5; }
+    #sheetBar::after { content:""; width:9px; height:9px; border:solid var(--muted); border-width:2px 0 0 2px; transform:translateY(3px) rotate(45deg); }
+    #aside.open #sheetBar::after { transform:translateY(-2px) rotate(225deg); }
+    .controls { padding:4px 14px 10px; }
+    #statuses { flex-wrap:nowrap; overflow-x:auto; margin:0 -14px; padding:2px 14px; scrollbar-width:none; }
+    #statuses button { flex:none; }
+    #more { max-height:34dvh; }
+    #list { padding-bottom:calc(8px + env(safe-area-inset-bottom)); overscroll-behavior:contain; }
+
+    #details { top:auto; left:0; width:auto; max-height:85dvh; z-index:30; border:0; border-top:1px solid var(--line); border-radius:18px 18px 0 0; box-shadow:0 -8px 30px var(--shadow); padding:0 16px calc(12px + env(safe-area-inset-bottom)); gap:10px; overscroll-behavior:contain; }
+    .grip { display:block; position:sticky; top:0; z-index:1; height:24px; min-height:24px; margin:0 -16px -6px; background:var(--panel); border:0; border-radius:18px 18px 0 0; touch-action:none; }
+    #details .close { position:absolute; top:14px; right:12px; margin:0; z-index:2; }
+    .head { padding-right:76px; align-items:center; touch-action:none; }
+    .head img { width:44px; height:62px; border-radius:6px; }
+    .head h2 { font-size:16px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .head .muted { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .head > div { min-width:0; }
+    .position { order:1; }
+    .position h3 { display:none; }
+    .slide { margin-bottom:2px; }
+    .actions { order:2; }
+    .actions button { flex:1; padding:7px 6px; }
+    #details > .extra { order:3; }
+    #details:not(.expanded) > .extra { display:none; }
+
+    #toast { top:calc(66px + env(safe-area-inset-top)); bottom:auto; width:max-content; }
+  }
+  @media (prefers-reduced-motion:reduce) { #aside, .stage { transition:none !important; } }
 </style>
 </head>
 <body>
@@ -183,10 +271,11 @@
   </form>
   <select id="account" aria-label="Switch account"></select>
   <div class="stats" id="stats"></div>
-  <label class="size">Cover size <input type="range" id="size" min="24" max="110"></label>
+  <label class="size" id="sizeBox">Cover size <input type="range" id="size" min="24" max="110"></label>
   <details class="menu" id="menu">
     <summary>Menu</summary>
-    <div>
+    <div id="menuBox">
+      <button id="editMenu" class="phone">Edit axis labels</button>
       <button id="update">Update details from AniList<small>Refreshes scores, statuses and info. Positions stay put.</small></button>
       <button id="export">Back up to a file<small>Saves every account and position.</small></button>
       <button id="importBtn">Restore from a file<small>Adds the backup to what is here.</small></button>
@@ -198,7 +287,8 @@
 </header>
 <main>
   <aside id="aside" aria-label="Your shows">
-    <div class="controls">
+    <button id="sheetBar" aria-expanded="false" aria-controls="list"><span id="sheetText"></span></button>
+    <div class="controls" id="controls">
       <div class="tabs" id="view">
         <button data-v="todo">To place</button><button data-v="placed">On chart</button><button data-v="all">All</button>
       </div>
@@ -324,6 +414,10 @@ function save() {
   catch { toast('This browser could not save your chart. Use Menu, Back up to a file.', { error: true }); return false; }
 }
 
+// Upright phones get sheets; sideways phones only a compact header. These match the media queries above.
+const phone = matchMedia('(max-width:760px) and (min-height:501px)');
+const compact = matchMedia('(max-width:760px), (max-height:500px)');
+
 let state = fresh();
 let selected = null;
 const NOBODY = { user: '', shows: {}, places: {} };
@@ -343,7 +437,7 @@ function toast(text, { error = false, action, run, stay = false } = {}) {
   box.replaceChildren(el('span', { textContent: text }));
   if (action) box.append(el('button', { textContent: action, onclick: () => { box.hidden = true; run(); } }));
   if (error || stay) box.append(el('button', { textContent: 'Close', onclick: () => { box.hidden = true; } }));
-  else toastTimer = setTimeout(() => { box.hidden = true; }, 7000);
+  else toastTimer = setTimeout(() => { box.hidden = true; }, action ? 7000 : 4000);
   box.hidden = false;
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -410,6 +504,8 @@ function render() {
   $('account').hidden = keys.length < 2;
   $('account').replaceChildren(...keys.map(k => new Option(state.accounts[k].user, k)));
   $('account').value = state.current;
+  document.body.classList.toggle('nouser', !user);
+  $('sheetText').textContent = `${all.length - Object.keys(places).length} to place · ${Object.keys(places).length} on chart`;
   $('update').disabled = !user;
   $('wipe').disabled = !keys.length;
   $('size').value = state.size;
@@ -438,10 +534,14 @@ function render() {
   drawDetails();
 }
 
+function listed(which) {
+  const { shows, places } = acc();
+  return Object.values(shows).filter(s => which === 'all' || (which === 'placed') === !!places[s.id]).filter(matcher()).sort(sorter($('sort').value));
+}
+
 function drawList() {
   const { shows, places } = acc();
-  const test = matcher();
-  const rows = Object.values(shows).filter(s => view === 'all' || (view === 'placed') === !!places[s.id]).filter(test).sort(sorter($('sort').value));
+  const rows = listed(view);
   for (const b of $('view').children) b.ariaPressed = String(b.dataset.v === view);
   $('count').textContent = plural(rows.length, 'show');
   const scroll = $('list').scrollTop;
@@ -468,7 +568,7 @@ function drawList() {
   if (!rows.length) $('list').append(el('div', { className: 'empty', textContent:
     !Object.keys(shows).length ? 'Your shows will appear here after you sync.'
       : !$('clear').hidden ? 'No shows here match your filters.'
-      : view === 'todo' ? 'Everything is on the chart.' : 'Nothing on the chart yet. Click a show in To place, or drag it over.' }));
+      : view === 'todo' ? 'Everything is on the chart.' : 'Nothing on the chart yet. Pick a show from To place.' }));
 }
 
 function keepFocus(box, draw) {
@@ -506,13 +606,14 @@ function drawChart() {
     if (axis === 'x') tick.style.left = (n + 10) * 5 + '%'; else tick.style.top = (10 - n) * 5 + '%';
     extras.push(tick);
   }
-  if (!user) extras.push(el('div', { id: 'welcome' }, el('p', {}, 'Enter your AniList username at the top and press Sync, then click or drag your shows onto the chart.')));
+  if (!user) extras.push(el('div', { id: 'welcome' }, el('p', {}, 'Enter your AniList username at the top and press Sync, then add your shows to the chart.')));
   keepFocus(world, () => world.replaceChildren(...extras, ...Object.entries(places).map(([id, p]) => {
     const s = shows[id];
     const pin = el('button', { className: pinClass(s) + (s.id === selected ? ' selected' : '') + (test(s) ? '' : ' dim'),
       ariaLabel: `${s.title}, ${statusName(s)}${s.score ? `, scored ${s.score}` : ''}` }, cover(s));
     setPin(pin, p);
-    pin.onpointerenter = () => {
+    pin.onpointerenter = e => {
+      if (e.pointerType !== 'mouse' || dragging) return;
       const r = pin.getBoundingClientRect(), tip = $('tip');
       tip.replaceChildren(el('strong', { textContent: s.title }), el('div', { className: 'muted', textContent: `${statusName(s)} · ${s.score ? `★ ${s.score}` : 'Not scored'}` }));
       tip.hidden = false;
@@ -529,6 +630,8 @@ function drawDetails() {
   const { shows, places } = acc();
   const s = shows[selected], box = $('details');
   box.classList.toggle('none', !s); // the column stays, so the plot keeps its size
+  if (!s) box.classList.remove('expanded');
+  dodge();
   if (!s) return box.replaceChildren(acc().user ? 'Select a show to see its details.' : '');
   const p = places[s.id];
   const fact = (name, value) => value ? [el('dt', { textContent: name }), el('dd', { textContent: value })] : [];
@@ -544,24 +647,37 @@ function drawDetails() {
       out.textContent = signed(Number(input.value));
       const pin = $('chart').querySelector(`[data-id="${s.id}"]`);
       if (pin) setPin(pin, p);
+      dodge();
     };
     input.onchange = () => { save(); drawList(); };
     return el('label', { className: 'slide ' + axis }, el('span', { textContent: name }), out, input);
   };
 
-  box.replaceChildren(...[
-    el('button', { className: 'close', textContent: 'Close', onclick: () => select(null) }),
-    el('div', { className: 'head' },
+  const next = phone.matches && listed('todo').find(o => o.id !== s.id);
+  const more = el('button', { className: 'phone', textContent: box.classList.contains('expanded') ? 'Less' : 'Details', onclick: () => expand() });
+  const grip = el('button', { className: 'grip', ariaLabel: 'Show more or less', onclick: () => expand() });
+  const head = el('div', { className: 'head' },
       s.cover && el('img', { src: s.cover, alt: '' }),
       el('div', {}, el('h2', { textContent: s.title }),
         s.alt?.length > 0 && el('div', { className: 'muted', textContent: s.alt[0] }),
-        el('span', { className: 'tag' + (isDropped(s) ? ' dropped' : ''), textContent: statusName(s) }))),
-    el('div', { className: 'scores' }, score(s.score || '–', 'You'), score(s.average ? (s.average / 10).toFixed(1) : '–', 'AniList'),
+        el('span', { className: 'tag' + (isDropped(s) ? ' dropped' : ''), textContent: statusName(s) }),
+        s.score > 0 && el('span', { className: 'tag score phone', textContent: `★ ${s.score}` })));
+  for (const handle of [grip, head]) {
+    swipe(handle, box, 0, up => { if (up) expand(true); else if (box.classList.contains('expanded')) expand(false); else select(null); });
+  }
+  box.replaceChildren(...[
+    grip,
+    el('button', { className: 'close', textContent: 'Close', onclick: () => select(null) }),
+    head,
+    el('div', { className: 'scores extra' }, score(s.score || '–', 'You'), score(s.average ? (s.average / 10).toFixed(1) : '–', 'AniList'),
       score(diff === null ? '–' : signed(diff), 'Difference')),
-    p ? el('div', {}, el('h3', { textContent: 'Position' }), slider('x', state.labels.right || 'Horizontal'), slider('y', state.labels.top || 'Vertical'),
-        el('button', { textContent: 'Remove from chart', onclick: () => unplace(s.id) }))
-      : el('button', { className: 'primary', textContent: 'Place on chart', onclick: () => pick(s.id) }),
-    el('dl', {},
+    p && el('div', { className: 'position' }, el('h3', { textContent: 'Position' }), slider('x', state.labels.right || 'Horizontal'), slider('y', state.labels.top || 'Vertical')),
+    el('div', { className: 'row actions' },
+      p ? el('button', { textContent: phone.matches ? 'Remove' : 'Remove from chart', onclick: () => unplace(s.id) })
+        : el('button', { className: 'primary', textContent: 'Place on chart', onclick: () => pick(s.id) }),
+      more,
+      p && next && el('button', { className: 'phone primary', textContent: 'Place next', onclick: () => pick(next.id) })),
+    el('dl', { className: 'extra' },
       fact('Watched', s.progress !== undefined && `${s.progress}${s.episodes ? ` of ${s.episodes}` : ''} episodes`),
       fact('Rewatches', s.repeat),
       fact('Time spent', minutes(s) > 0 && hours(minutes(s))),
@@ -572,11 +688,73 @@ function drawDetails() {
       fact('Studio', s.studios?.join(', ')),
       fact('Source', s.source && words(s.source)),
       fact('Popularity', s.popularity && `${s.popularity.toLocaleString()} users`)),
-    s.genres?.length > 0 && el('div', {}, el('h3', { textContent: 'Genres' }), s.genres.map(g => el('span', { className: 'tag', textContent: g }))),
-    s.notes && el('div', {}, el('h3', { textContent: 'Your notes' }), el('p', { className: 'text', textContent: s.notes })),
-    s.description && el('div', {}, el('h3', { textContent: 'Synopsis' }), el('p', { className: 'text', textContent: s.description })),
-    s.url && el('a', { href: s.url, target: '_blank', rel: 'noopener', textContent: 'Open on AniList' })
+    s.genres?.length > 0 && el('div', { className: 'extra' }, el('h3', { textContent: 'Genres' }), s.genres.map(g => el('span', { className: 'tag', textContent: g }))),
+    s.notes && el('div', { className: 'extra' }, el('h3', { textContent: 'Your notes' }), el('p', { className: 'text', textContent: s.notes })),
+    s.description && el('div', { className: 'extra' }, el('h3', { textContent: 'Synopsis' }), el('p', { className: 'text', textContent: s.description })),
+    s.url && el('a', { className: 'extra', href: s.url, target: '_blank', rel: 'noopener', textContent: 'Open on AniList' })
   ].filter(Boolean));
+}
+
+/* ---------- Phone sheets ---------- */
+function openSheet(on) {
+  $('aside').classList.toggle('open', on);
+  $('sheetBar').ariaExpanded = String(on);
+  $('controls').inert = $('list').inert = phone.matches && !on; // off screen, so keep focus out
+}
+function expand(on = !$('details').classList.contains('expanded')) {
+  $('details').classList.toggle('expanded', on);
+  if (!on) $('details').scrollTop = 0;
+  const more = $('details').querySelector('.actions .phone:not(.primary)');
+  if (more) more.textContent = on ? 'Less' : 'Details';
+}
+
+// The sheet follows the finger from its handle; a clear swipe reports up or down.
+function swipe(handle, sheet, upRoom, done) {
+  handle.addEventListener('pointerdown', start => {
+    if (!phone.matches || start.button !== 0) return;
+    let dy = 0;
+    const move = e => {
+      if (e.pointerId !== start.pointerId) return;
+      dy = e.clientY - start.clientY;
+      sheet.classList.add('swiping');
+      sheet.style.translate = `0 ${Math.max(-(typeof upRoom === 'function' ? upRoom() : upRoom), dy)}px`;
+    };
+    const end = e => {
+      if (e.pointerId !== start.pointerId) return;
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      sheet.classList.remove('swiping');
+      sheet.style.translate = '';
+      if (Math.abs(dy) < 8) return; // a tap: the handle's own click deals with it
+      swallowClick();
+      if (e.type === 'pointerup' && Math.abs(dy) > 30) done(dy < 0);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+  });
+}
+// A tap can open a sheet under the finger; the click that follows must not press whatever appeared there.
+function swallowClick() {
+  const stop = e => { e.stopPropagation(); e.preventDefault(); done(); };
+  const done = () => { removeEventListener('click', stop, true); removeEventListener('pointerdown', done, true); };
+  addEventListener('click', stop, true);
+  addEventListener('pointerdown', done, true); // a new press is a new click, so let that one through
+  setTimeout(done, 250);
+}
+
+// On a phone the details sheet can cover the selected show. Slide the plot up, without resizing it, just enough to show it.
+function dodge() {
+  const p = acc().places[selected], stage = $('stage'), chart = $('chart');
+  let shift = 0;
+  if (phone.matches && p) requestAnimationFrame(() => {
+    if (acc().places[selected] !== p || $('details').classList.contains('expanded')) return;
+    const y = stage.offsetTop + chart.offsetTop + chart.clientHeight * (.5 + (p.y - cam.y) * cam.zoom);
+    shift = Math.max(0, y + pinWidth() * .75 + 16 - (innerHeight - $('details').offsetHeight));
+    stage.style.setProperty('--dodge', Math.round(shift));
+  });
+  else stage.style.setProperty('--dodge', 0);
 }
 
 /* ---------- Zoom ----------
@@ -634,13 +812,21 @@ $('zoomReset').onclick = () => zoomBy(0);
 // Drag empty space to pan; two fingers pinch.
 const fingers = new Map();
 $('chart').addEventListener('pointerdown', e => {
-  if (e.button !== 0 || e.target.closest('.pin')) return;
-  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  openSheet(false);
+  const onPin = !!e.target.closest('.pin');
+  if (e.button !== 0 || (onPin && e.pointerType === 'mouse')) return;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, onPin });
+  if (fingers.size > 1) { // a second finger turns any drag or tap into a pinch
+    dragging?.();
+    press = null;
+    for (const f of fingers.values()) f.onPin = false;
+  }
+  if (onPin && fingers.size === 1) return;
   $('chart').classList.toggle('panning', cam.zoom > 1);
 });
 addEventListener('pointermove', e => {
   const old = fingers.get(e.pointerId);
-  if (!old) return;
+  if (!old || old.onPin) return; // one finger on a cover moves the cover, not the view
   const now = { x: e.clientX, y: e.clientY };
   const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
   if (other) {
@@ -661,8 +847,11 @@ function pick(id) {
     acc().places[id] = freeSpot(acc().shows[id]);
     save();
   }
+  $('details').classList.remove('expanded');
+  if (phone.matches) openSheet(false);
   select(id);
   reveal(acc().places[id]);
+  dodge();
 }
 
 // Start from the show's score on the Like axis (middle if not scored) and from the middle of the Memorable axis,
@@ -689,7 +878,7 @@ addEventListener('pointerdown', e => {
     ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
 });
 addEventListener('pointerup', e => {
-  if (press?.id === e.pointerId && selected !== null && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) select(null);
+  if (press?.id === e.pointerId && selected !== null && Math.hypot(e.clientX - press.x, e.clientY - press.y) < slop(e)) select(null);
   if (press?.id === e.pointerId) press = null;
 });
 
@@ -712,6 +901,9 @@ const inside = (e, node) => {
   return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
 };
 
+const slop = e => e.pointerType === 'mouse' ? 4 : 10; // fingers wobble more than a mouse
+let dragging = null; // cancels the drag in progress
+
 function draggable(node, id) {
   node.dataset.id = id;
   node.addEventListener('pointerdown', start => {
@@ -723,7 +915,8 @@ function draggable(node, id) {
     const move = e => {
       if (e.pointerId !== start.pointerId) return;
       if (!ghost) {
-        if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 4) return;
+        if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < slop(e)) return;
+        if (phone.matches && !onChart) return stop(); // the list sheet covers the plot, so there it is tap only
         const s = acc().shows[id];
         ghost = el('div', { className: pinClass(s) + ' ghost' }, cover(s));
         ghost.style.setProperty('--w', pinWidth() + 'px');
@@ -734,24 +927,37 @@ function draggable(node, id) {
       ghost.style.left = e.clientX + dx + 'px';
       ghost.style.top = e.clientY + dy + 'px';
       $('chart').classList.toggle('over', inside(e, $('chart')));
-      $('aside').classList.toggle('over', onChart && inside(e, $('aside')));
+      const leaving = onChart && !phone.matches && inside(e, $('aside'));
+      $('aside').classList.toggle('over', leaving);
+      const c = $('world').getBoundingClientRect(), tip = $('tip');
+      const at = toUnit({ x: clamp((e.clientX + dx - c.left) / c.width), y: clamp((e.clientY + dy - c.top) / c.height) });
+      tip.hidden = !leaving && !inside(e, $('chart'));
+      tip.textContent = leaving ? 'Remove from chart' : `${state.labels.right} ${signed(at.x)} · ${state.labels.top} ${signed(at.y)}`;
+      tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + dx - tip.offsetWidth / 2)) + 'px';
+      tip.style.top = Math.max(8, e.clientY + dy - pinWidth() * .75 - tip.offsetHeight - 14) + 'px';
     };
-    const end = e => {
-      if (e.pointerId !== start.pointerId) return;
+    const stop = () => {
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', end);
       removeEventListener('pointercancel', end);
       $('chart').classList.remove('over');
       $('aside').classList.remove('over');
+      $('tip').hidden = true;
       node.style.visibility = '';
       ghost?.remove();
+      dragging = null;
+    };
+    const end = e => {
+      if (e.pointerId !== start.pointerId) return;
+      stop();
       if (e.type === 'pointercancel') return;
-      if (!ghost) pick(id);
+      if (!ghost) { swallowClick(); pick(id); }
       else if (inside(e, $('chart'))) {
         const c = $('world').getBoundingClientRect();
         place(id, { x: (e.clientX + dx - c.left) / c.width, y: (e.clientY + dy - c.top) / c.height });
-      } else if (onChart && inside(e, $('aside'))) unplace(id);
+      } else if (onChart && !phone.matches && inside(e, $('aside'))) unplace(id);
     };
+    dragging = stop;
     addEventListener('pointermove', move);
     addEventListener('pointerup', end);
     addEventListener('pointercancel', end);
@@ -900,6 +1106,17 @@ for (const end of ENDS) {
   $(end).oninput = e => { state.labels[end] = e.target.value; save(); };
   $(end).onchange = e => { if (!e.target.value.trim()) state.labels[end] = e.target.value = DEFAULTS[end]; save(); render(); };
 }
+$('sheetBar').onclick = () => openSheet(!$('aside').classList.contains('open'));
+swipe($('sheetBar'), $('aside'), () => $('aside').classList.contains('open') ? 0 : $('aside').offsetHeight - 62, openSheet);
+$('editMenu').onclick = () => { select(null); openSheet(false); editLabels(true); };
+function arrange() { // small screens keep the header to one row by moving extras into the menu
+  const extras = [$('account'), $('stats'), $('sizeBox')];
+  if (compact.matches) $('menuBox').prepend(...extras); else $('menu').before(...extras);
+  openSheet(false);
+  render();
+}
+phone.onchange = compact.onchange = arrange;
+addEventListener('resize', () => dodge());
 addEventListener('click', e => { if (!e.target.closest('#menu') || e.target.closest('#menu button')) $('menu').open = false; });
 $('update').onclick = () => sync(acc().user, true);
 
@@ -918,6 +1135,7 @@ $('import').onchange = async e => {
     const next = clean(JSON.parse(await file.text()));
     const clash = Object.entries(next.accounts).some(([k, a]) => Object.keys(a.places).some(id => state.accounts[k]?.places[id]));
     if (clash && !confirm('Some shows in this backup are already on your chart. Move them to their backed-up positions? Everything else stays as it is.')) return;
+    if (phone.matches) next.size = state.size; // cover size suits the device, not the backup
     if (!Object.keys(state.accounts).length) state = next;
     else for (const [k, a] of Object.entries(next.accounts)) {
       const mine = state.accounts[k] ||= { user: a.user, shows: {}, places: {} };
@@ -970,8 +1188,9 @@ setTheme($('theme').value);
 $('theme').onchange = e => { setTheme(e.target.value); try { localStorage.setItem('aniaxis-theme', e.target.value); } catch { /* applies until reload */ } };
 
 state = load();
+if (!localStorage.getItem(KEY) && phone.matches) state.size = 36;
 $('user').value = acc().user;
-render();
+arrange();
 </script>
 </body>
 </html>
