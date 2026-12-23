@@ -5,21 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AniAxis</title>
 <meta name="description" content="Plot the anime on your AniList by how memorable it was and how much you liked it.">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1a1c2e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0d1929">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   @font-face { font-family:Manrope; src:url(fonts/manrope-latin-wght-normal.woff2) format('woff2'); font-weight:200 800; font-display:swap; }
   @font-face { font-family:Manrope; src:url(fonts/manrope-latin-ext-wght-normal.woff2) format('woff2'); font-weight:200 800; font-display:swap; unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+2C60-2C7F,U+A720-A7FF; }
-  /* Each axis owns a color: --x is memorable (indigo), --y is like (coral). Everything else stays neutral. */
+  /* Each axis owns a color: --x is memorable (ice blue), --y is like (amber), as with hot and cool stars. */
   :root {
-    color-scheme:light dark;
-    --bg:light-dark(#f4f5fa,#121422); --panel:light-dark(#fff,#1a1c2e); --raised:light-dark(#eef0f8,#262941); --line:light-dark(#dcdfed,#363a57);
-    --text:light-dark(#1b1e3c,#eef0fb); --muted:light-dark(#5f6482,#a3a8c6);
-    --x:light-dark(#434bdf,#99a1ff); --on-x:light-dark(#fff,#14163a); --y:light-dark(#cf2f50,#ff8398);
-    --drop:light-dark(#4a4e69,#c9cde4); --on-drop:light-dark(#fff,#1a1c2e);
-    --shadow:light-dark(#1b1e3c2e,#0009);
+    color-scheme:dark;
+    --bg:light-dark(#e9eef2,#08111e); --panel:light-dark(#f6f8f9,#0d1929); --raised:light-dark(#dfe6ec,#16263b); --line:light-dark(#b9c6d2,#2b405b);
+    --text:light-dark(#14263c,#eaeff4); --muted:light-dark(#4e6378,#94a8bf);
+    --x:light-dark(#1f5f99,#a5d4ff); --on-x:light-dark(#fff,#0a1b2e); --y:light-dark(#a84c12,#ffb973);
+    --drop:light-dark(#4a5a6c,#c6d1dd); --on-drop:light-dark(#fff,#0d1929); --shadow:light-dark(#14263c30,#0009);
+    --ink:light-dark(#14263c,#dce8f5); --sky:light-dark(#f1f5f7,#0a1626);
   }
   * { box-sizing:border-box; margin:0; padding:0; }
   [hidden] { display:none !important; }
@@ -186,7 +185,7 @@
     input:not([type=range]), select, .grid select, .grid input { font-size:16px; }
     #more summary { min-height:0; padding:9px 0; }
     .menu summary { display:flex; align-items:center; }
-    .stage .end:read-only { font-size:14px; min-height:0; }
+    .stage .end:read-only { font-size:18px; min-height:0; }
   }
 
   /* Phones held sideways: keep the columns, save height */
@@ -260,11 +259,44 @@
     #toast { top:calc(66px + env(safe-area-inset-top)); bottom:auto; width:max-content; }
   }
   @media (prefers-reduced-motion:reduce) { #aside, .stage { transition:none !important; } }
+
+  /* ===== Star chart ===== */
+  @font-face { font-family:Cormorant; font-style:italic; src:url(fonts/cormorant-latin-wght-italic.woff2) format('woff2'); font-weight:300 700; font-display:swap; }
+  button, .menu summary, .menu > div, .scores div, .item, #tip, #toast, .tabs, .tabs button, dialog, input:not([type=range],[type=checkbox],[type=radio]), select { border-radius:3px; }
+  .chips button { border-radius:3px; }
+  .item img, .item .ph, .head img, .pin, .pin img { border-radius:2px; }
+  h1 { font:italic 700 27px/1 Cormorant, serif; letter-spacing:-.01em; }
+  h1 i { color:inherit; }
+  .head h2 { font:italic 700 24px/1.05 Cormorant, serif; }
+  .stage .end { font:italic 600 21px/1 Cormorant, serif; }
+  #left { color:var(--muted); }
+  .quad { font:italic 500 25px/1 Cormorant, serif; color:var(--ink); opacity:.62; padding:22px 26px; }
+  .tick { font-weight:600; font-size:10.5px; }
+  #chart { border:1px solid var(--ink); border-radius:0; outline:1px solid var(--line); outline-offset:3px; background:var(--sky); }
+  #world { border-radius:0; background:
+    linear-gradient(var(--ink),var(--ink)) center/100% 1px no-repeat, linear-gradient(var(--ink),var(--ink)) center/1px 100% no-repeat,
+    radial-gradient(ellipse 75% 75% at 88% 10%, light-dark(#a5cdee80,#2c5e8f8c), transparent),
+    radial-gradient(ellipse 60% 45% at 62% 0%, light-dark(#f2c49a66,#9a5a2a40), transparent), var(--sky); }
+  #world > svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:hidden; }
+  .grid-lines { fill:none; stroke:var(--ink); stroke-width:1; opacity:.15; }
+  .grid-lines * , .link-line { vector-effect:non-scaling-stroke; }
+  .stars { fill:var(--ink); }
+  .edge { position:absolute; pointer-events:none; opacity:.55; }
+  .edge.h { left:0; right:0; height:7px; background:repeating-linear-gradient(to right, var(--ink) 0 1px, transparent 1px 5%); }
+  .edge.v { top:0; bottom:0; width:7px; background:repeating-linear-gradient(to bottom, var(--ink) 0 1px, transparent 1px 5%); }
+  .link-line { fill:none; stroke:var(--y); stroke-width:1.6; }
+  .pin { box-shadow:0 0 0 1px light-dark(#14263c66,#dce8f566), 0 0 calc(var(--glow,0) * 34px) calc(var(--glow,0) * 7px) light-dark(#2f7fc4aa,#bfe1ffb0); }
+  .pin.linked { outline:1.5px solid var(--y); outline-offset:2px; }
+  .pin.selected { outline:2px solid var(--y); outline-offset:3px; }
+  .pin b { border-radius:2px; }
+  .mini { border-radius:50%; }
+  #details:not(.none) .scores b { font-weight:700; }
+  @media (max-width:760px) and (min-height:501px) { .quad { font-size:15px; padding:12px 13px; max-width:49%; white-space:nowrap; } .stage .end { font-size:18px; } .head h2 { font-size:21px; } .stage { padding-left:4px; padding-right:4px; } }
 </style>
 </head>
 <body>
 <header>
-  <h1><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="7"><path d="M12 55 28 12 44 55" stroke="currentColor"/><path d="M5 40H59" stroke="var(--x)"/></g><circle cx="50" cy="17" r="8" fill="#ff5c78"/></svg><span>Ani<i>Axis</i></span></h1>
+  <h1><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.500"><path d="M12 55 28 12 44 55" stroke="currentColor"/><path d="M5 40H59" stroke="var(--x)"/></g><path d="M50 5C51.2 14 53 15.800 62 17C53 18.200 51.2 20 50 29C48.800 20 47 18.200 38 17C47 15.800 48.800 14 50 5Z" fill="var(--y)"/></svg><span>Ani<i>Axis</i></span></h1>
   <form id="load" class="row">
     <input type="text" id="user" placeholder="AniList username" aria-label="AniList username" autocomplete="off" required>
     <button class="primary" id="loadBtn">Sync</button>
@@ -585,14 +617,53 @@ const cover = s => [
 ];
 const pinClass = s => 'pin' + (isDropped(s) ? ' dropped' : '');
 
-function setPin(pin, p) { pin.style.left = p.x * 100 + '%'; pin.style.top = p.y * 100 + '%'; }
+// Fixed star field, thicker and brighter toward Favorites
+const SKY = (() => {
+  let n = 7; const rnd = () => (n = n * 16807 % 2147483647) / 2147483647;
+  let stars = '';
+  for (let i = 0; i < 900; i++) {
+    const x = rnd() * 100 - 50, y = rnd() * 100 - 50, pull = (x - y + 100) / 200;
+    if (rnd() > .12 + pull * pull * 1.1) continue;
+    const m = rnd() ** 5;
+    stars += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${(.05 + m * .2).toFixed(3)}" opacity="${(.3 + m * .7).toFixed(2)}"/>`;
+  }
+  let g = '';
+  for (let r = 10; r <= 70; r += 10) g += `<circle r="${r}"/>`;
+  for (let a = 30; a < 180; a += 30) if (a !== 90) { const c = 80 * Math.cos(a * Math.PI / 180), d = 80 * Math.sin(a * Math.PI / 180); g += `<path d="M${-c} ${-d}L${c} ${d}"/>`; }
+  return `<g class="grid-lines">${g}</g><g class="stars">${stars}</g>`;
+})();
+function svg(box, fit, html) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  node.setAttribute('viewBox', box); node.setAttribute('preserveAspectRatio', fit); node.setAttribute('aria-hidden', 'true'); node.innerHTML = html;
+  return node;
+}
+const sky = () => svg('-50 -50 100 100', 'xMidYMid slice', SKY);
+// Constellation: the selected show joined to the placed shows most like it, by shared genres
+function linkIds(shows, places) {
+  const me = shows[selected];
+  if (!me || !places[selected]) return [];
+  const shared = s => (s.genres || []).filter(g => me.genres?.includes(g)).length + (s.studios?.[0] && s.studios[0] === me.studios?.[0] ? 1 : 0);
+  const pals = Object.keys(places).map(id => shows[id]).filter(s => s !== me && shared(s) > 1).sort((a, b) => shared(b) - shared(a)).slice(0, 5);
+  const joined = [me], out = [];
+  while (pals.length) { // always add the nearest one next
+    let best = null;
+    for (const a of joined) for (const b of pals) { const d = Math.hypot(places[a.id].x - places[b.id].x, places[a.id].y - places[b.id].y); if (!best || d < best.d) best = { a, b, d }; }
+    joined.push(best.b); pals.splice(pals.indexOf(best.b), 1); out.push([best.a.id, best.b.id]);
+  }
+  return out;
+}
+const links = (shows, places) => svg('0 0 100 100', 'none', '<g class="links"/>' + linkIds(shows, places).map(([a, b]) =>
+  `<path class="link-line" d="M${places[a].x * 100} ${places[a].y * 100}L${places[b].x * 100} ${places[b].y * 100}"/>`).join(''));
+function setPin(pin, p) { pin.style.setProperty('--glow', Math.max(0, Math.min(p.x, 1 - p.y) * 2 - 1).toFixed(2));  pin.style.left = p.x * 100 + '%'; pin.style.top = p.y * 100 + '%'; }
 
 function drawChart() {
   const { user, shows, places } = acc();
   const test = matcher();
   const world = $('world');
   applyZoom();
-  const extras = [];
+  const extras = [sky(), links(shows, places), ...['h', 'h', 'v', 'v'].map((d, n) => {
+    const e = el('div', { className: 'edge ' + d }); e.style[['top', 'bottom', 'left', 'right'][n]] = 0; return e; })];
+  const near = new Set(linkIds(shows, places).flat());
   if (ENDS.every(e => state.labels[e] === DEFAULTS[e])) { // captions only make sense for the standard axes
     for (const [text, v, h] of [['Liked, but forgettable', 'top', 'left'], ['Favorites', 'top', 'right'],
       ['Best left forgotten', 'bottom', 'left'], ['Memorably bad', 'bottom', 'right']]) {
@@ -612,6 +683,7 @@ function drawChart() {
     const pin = el('button', { className: pinClass(s) + (s.id === selected ? ' selected' : '') + (test(s) ? '' : ' dim'),
       ariaLabel: `${s.title}, ${statusName(s)}${s.score ? `, scored ${s.score}` : ''}` }, cover(s));
     setPin(pin, p);
+    if (near.has(s.id) && s.id !== selected) pin.classList.add('linked');
     pin.onpointerenter = e => {
       if (e.pointerType !== 'mouse' || dragging) return;
       const r = pin.getBoundingClientRect(), tip = $('tip');
@@ -646,6 +718,7 @@ function drawDetails() {
       p[axis] = axis === 'x' ? (Number(input.value) + 10) / 20 : (10 - Number(input.value)) / 20;
       out.textContent = signed(Number(input.value));
       const pin = $('chart').querySelector(`[data-id="${s.id}"]`);
+      $('world').querySelector('.links')?.parentNode.replaceWith(links(acc().shows, acc().places));
       if (pin) setPin(pin, p);
       dodge();
     };
@@ -653,6 +726,7 @@ function drawDetails() {
     return el('label', { className: 'slide ' + axis }, el('span', { textContent: name }), out, input);
   };
 
+  const kin = [...new Set(linkIds(shows, places).flat())].filter(id => id !== s.id).map(id => shows[id].title);
   const next = phone.matches && listed('todo').find(o => o.id !== s.id);
   const more = el('button', { className: 'phone', textContent: box.classList.contains('expanded') ? 'Less' : 'Details', onclick: () => expand() });
   const grip = el('button', { className: 'grip', ariaLabel: 'Show more or less', onclick: () => expand() });
@@ -688,6 +762,7 @@ function drawDetails() {
       fact('Studio', s.studios?.join(', ')),
       fact('Source', s.source && words(s.source)),
       fact('Popularity', s.popularity && `${s.popularity.toLocaleString()} users`)),
+    kin.length > 0 && el('div', { className: 'extra' }, el('h3', { textContent: 'Constellation' }), el('p', { textContent: `Joined by genre and studio to ${kin.join(', ')}.` })),
     s.genres?.length > 0 && el('div', { className: 'extra' }, el('h3', { textContent: 'Genres' }), s.genres.map(g => el('span', { className: 'tag', textContent: g }))),
     s.notes && el('div', { className: 'extra' }, el('h3', { textContent: 'Your notes' }), el('p', { className: 'text', textContent: s.notes })),
     s.description && el('div', { className: 'extra' }, el('h3', { textContent: 'Synopsis' }), el('p', { className: 'text', textContent: s.description })),
@@ -1181,8 +1256,14 @@ addEventListener('storage', e => {
   try { state = clean(JSON.parse(e.newValue)); render(); } catch { /* keep what is on screen */ }
 });
 
-const setTheme = v => { document.documentElement.style.colorScheme = v || 'light dark'; };
-try { $('theme').value = localStorage.getItem('aniaxis-theme') || ''; } catch { /* storage blocked */ }
+const systemLight = matchMedia('(prefers-color-scheme: light)');
+const setTheme = v => {
+  document.documentElement.style.colorScheme = v || 'light dark';
+  document.querySelector('meta[name=theme-color]').content = v === 'light' || (!v && systemLight.matches) ? '#f6f8f9' : '#0d1929';
+};
+systemLight.onchange = () => setTheme($('theme').value);
+$('theme').value = 'dark'; // the default; '' means match system
+try { $('theme').value = localStorage.getItem('aniaxis-theme') ?? 'dark'; } catch { /* storage blocked */ }
 if ($('theme').selectedIndex < 0) $('theme').value = '';
 setTheme($('theme').value);
 $('theme').onchange = e => { setTheme(e.target.value); try { localStorage.setItem('aniaxis-theme', e.target.value); } catch { /* applies until reload */ } };

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AniAxis">
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="7">
-    <path d="M12 55 28 12 44 55" stroke="#1b1e3c"/><path d="M5 40H59" stroke="#434bdf"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5">
+    <path d="M12 55 28 12 44 55" stroke="#14263c"/><path d="M5 40H59" stroke="#1f5f99"/>
   </g>
-  <circle cx="50" cy="17" r="8" fill="#ff5c78"/>
+  <path d="M50 5C51.2 14 53 15.8 62 17C53 18.2 51.2 20 50 29C48.8 20 47 18.2 38 17C47 15.8 48.8 14 50 5Z" fill="#a84c12"/>
 </svg>

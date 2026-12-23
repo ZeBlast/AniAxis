@@ -9,8 +9,10 @@ Plot the anime you have watched on two axes: forgettable to memorable, and disli
 3. Click a show for its details, or to place it precisely.
 4. Scroll, pinch or use the buttons to zoom, and drag empty space to move around.
 
+Selecting a show draws its constellation: lines to the shows on your chart most like it, by genre and studio.
+
 Syncing again only adds new shows. Your chart is saved in your browser and stays there until you erase it from the menu or clear the browser's site data. Use **Menu → Back up to a file** to keep a copy or move to another device.
 
 AniAxis is one static page, `index.html`, with no build step. It reads public data from the AniList API and never changes your account. It is not affiliated with AniList.
 
-The Manrope font in `fonts/` is used under the SIL Open Font License.
+The Manrope and Cormorant fonts in `fonts/` are used under the SIL Open Font License.
