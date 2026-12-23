@@ -92,7 +92,8 @@
 
   .stage { flex:1; min-width:0; display:grid; grid-template-columns:38px 1fr 38px; grid-template-rows:38px 1fr 38px; padding:6px; }
   .stage .end { background:none; border-color:transparent; font-weight:650; text-align:center; padding:4px; min-height:0; }
-  .stage .end:hover, .stage .end:focus { border-color:var(--line); }
+  .stage .end:read-only { pointer-events:none; }
+  .stage.editing .end { border-color:var(--x); background:var(--panel); }
   #top { grid-area:1/2; color:var(--y); } #bottom { grid-area:3/2; color:var(--muted); }
   #left { grid-area:2/1; writing-mode:vertical-rl; transform:rotate(180deg); color:var(--muted); }
   #right { grid-area:2/3; writing-mode:vertical-rl; color:var(--x); }
@@ -109,9 +110,16 @@
       linear-gradient(to top, transparent 50%, light-dark(#ff5c7830,#ff5c7830)), var(--panel); }
   #chart.over { box-shadow:0 0 0 2px var(--x); }
   .zoom { grid-area:1/2/2/4; justify-self:end; align-self:center; z-index:1; display:flex; gap:4px; }
-  .zoom button { padding:2px 9px; font-size:13px; background:var(--panel); }
+  .edit { grid-area:1/1/2/3; justify-self:start; align-self:center; z-index:1; }
+  .stage.editing #top { margin:0 85px; }
+  .zoom button, .edit { padding:2px 9px; font-size:13px; background:var(--panel); }
   #zoomReset { min-width:56px; font-variant-numeric:tabular-nums; }
   .quad { position:absolute; color:var(--muted); font-size:13px; font-weight:600; pointer-events:none; padding:10px 14px; }
+  .tick { position:absolute; font-size:11px; font-weight:700; line-height:14px; color:var(--muted); pointer-events:none; }
+  .tick.x { top:calc(50% + 5px); transform:translateX(-50%); }
+  .tick.x.min { transform:translateX(5px); } .tick.x.max { transform:translateX(calc(-100% - 5px)); }
+  .tick.y { left:calc(50% + 7px); transform:translateY(-50%); }
+  .tick.y.max { transform:translateY(4px); } .tick.y.min { transform:translateY(calc(-100% - 4px)); }
   #welcome { position:absolute; inset:0; display:grid; place-content:center; text-align:center; padding:20px; pointer-events:none; }
   #welcome p { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 22px; max-width:380px; }
   .pin { position:absolute; width:var(--w,48px); aspect-ratio:2/3; transform:translate(-50%,-50%); border:0; border-radius:6px; cursor:grab; touch-action:none; background:var(--raised); padding:0; box-shadow:0 0 0 1px var(--shadow), 0 3px 10px var(--shadow); }
@@ -220,13 +228,14 @@
     </div>
     <div id="list"></div>
   </aside>
-  <section class="stage" aria-label="Chart">
-    <input type="text" class="end" id="top" aria-label="Top label">
-    <input type="text" class="end" id="left" aria-label="Left label">
+  <section class="stage" id="stage" aria-label="Chart">
+    <input type="text" class="end" id="top" readonly tabindex="-1" aria-label="Top label">
+    <input type="text" class="end" id="left" readonly tabindex="-1" aria-label="Left label">
+    <button class="edit" id="editLabels" aria-pressed="false">Edit labels</button>
     <div class="zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomReset" title="Show the whole chart">100%</button><button id="zoomIn" aria-label="Zoom in">+</button></div>
     <div id="chart"><div id="world"></div></div>
-    <input type="text" class="end" id="right" aria-label="Right label">
-    <input type="text" class="end" id="bottom" aria-label="Bottom label">
+    <input type="text" class="end" id="right" readonly tabindex="-1" aria-label="Right label">
+    <input type="text" class="end" id="bottom" readonly tabindex="-1" aria-label="Bottom label">
   </section>
   <aside id="details" aria-label="Show details"></aside>
 </main>
@@ -344,7 +353,8 @@ const dateText = d => { // 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD'
   const [y, m, day] = d.split('-').map(Number);
   return new Date(y, (m || 1) - 1, day || 1).toLocaleDateString(undefined, { year: 'numeric', ...(m && { month: 'short' }), ...(day && { day: 'numeric' }) });
 };
-const toUnit = p => ({ x: Math.round(p.x * 200 - 100), y: Math.round(100 - p.y * 200) });
+// Positions are stored as 0..1 and shown as -10..10, to one decimal.
+const toUnit = p => ({ x: Math.round(p.x * 200 - 100) / 10, y: Math.round(100 - p.y * 200) / 10 });
 const signed = n => (n > 0 ? '+' : '') + n;
 const minutes = s => (s.duration || 0) * ((s.progress || 0) + (s.repeat || 0) * (s.episodes || 0));
 const hours = m => m >= 60 ? `${Math.round(m / 60).toLocaleString()} h` : `${m} min`;
@@ -488,6 +498,11 @@ function drawChart() {
       extras.push(q);
     }
   }
+  for (const n of [-10, -5, 5, 10]) for (const axis of ['x', 'y']) {
+    const tick = el('div', { className: `tick ${axis} ${n === 10 ? 'max' : n === -10 ? 'min' : ''}`, textContent: signed(n) });
+    if (axis === 'x') tick.style.left = (n + 10) * 5 + '%'; else tick.style.top = (10 - n) * 5 + '%';
+    extras.push(tick);
+  }
   if (!user) extras.push(el('div', { id: 'welcome' }, el('p', {}, 'Enter your AniList username at the top and press Sync, then click or drag your shows onto the chart.')));
   keepFocus(world, () => world.replaceChildren(...extras, ...Object.entries(places).map(([id, p]) => {
     const s = shows[id];
@@ -519,10 +534,10 @@ function drawDetails() {
 
   const slider = (axis, name) => {
     const out = el('output', { textContent: signed(toUnit(p)[axis]) });
-    const input = el('input', { type: 'range', min: -100, max: 100, ariaLabel: name });
+    const input = el('input', { type: 'range', min: -10, max: 10, step: .1, ariaLabel: name });
     input.value = toUnit(p)[axis];
     input.oninput = () => {
-      p[axis] = axis === 'x' ? (Number(input.value) + 100) / 200 : (100 - Number(input.value)) / 200;
+      p[axis] = axis === 'x' ? (Number(input.value) + 10) / 20 : (10 - Number(input.value)) / 20;
       out.textContent = signed(Number(input.value));
       const pin = $('chart').querySelector(`[data-id="${s.id}"]`);
       if (pin) setPin(pin, p);
@@ -755,7 +770,7 @@ addEventListener('keydown', e => {
   const p = acc().places[selected];
   if (!p) return;
   if (e.key === 'Delete') return unplace(selected);
-  const step = e.shiftKey ? .05 : .01;
+  const step = e.shiftKey ? .05 : .005; // 1 or 0.1 on the scale
   const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
   if (d) { e.preventDefault(); place(selected, { x: p.x + d[0], y: p.y + d[1] }); }
 });
@@ -869,7 +884,16 @@ $('clear').onclick = () => {
 };
 $('size').oninput = e => { state.size = Number(e.target.value); applyZoom(); };
 $('size').onchange = save;
+function editLabels(on) {
+  $('stage').classList.toggle('editing', on);
+  $('editLabels').textContent = on ? 'Done' : 'Edit labels';
+  $('editLabels').ariaPressed = String(on);
+  for (const end of ENDS) { $(end).readOnly = !on; $(end).tabIndex = on ? 0 : -1; }
+  if (on) $('top').select(); else getSelection().removeAllRanges();
+}
+$('editLabels').onclick = () => editLabels(!$('stage').classList.contains('editing'));
 for (const end of ENDS) {
+  $(end).onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); $('editLabels').focus(); editLabels(false); } };
   $(end).oninput = e => { state.labels[end] = e.target.value; save(); };
   $(end).onchange = e => { if (!e.target.value.trim()) state.labels[end] = e.target.value = DEFAULTS[end]; save(); render(); };
 }
