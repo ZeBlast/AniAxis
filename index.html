@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AniAxis</title>
+<meta name="description" content="Plot the anime on your AniList by how memorable it was and how much you liked it.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1c2e" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  @font-face { font-family:Manrope; src:url(fonts/manrope-latin-wght-normal.woff2) format('woff2'); font-weight:200 800; font-display:swap; }
+  @font-face { font-family:Manrope; src:url(fonts/manrope-latin-ext-wght-normal.woff2) format('woff2'); font-weight:200 800; font-display:swap; unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+2C60-2C7F,U+A720-A7FF; }
+  /* Each axis owns a color: --x is memorable (indigo), --y is like (coral). Everything else stays neutral. */
+  :root {
+    color-scheme:light dark;
+    --bg:light-dark(#f4f5fa,#121422); --panel:light-dark(#fff,#1a1c2e); --raised:light-dark(#eef0f8,#262941); --line:light-dark(#dcdfed,#363a57);
+    --text:light-dark(#1b1e3c,#eef0fb); --muted:light-dark(#5f6482,#a3a8c6);
+    --x:light-dark(#434bdf,#99a1ff); --on-x:light-dark(#fff,#14163a); --y:light-dark(#cf2f50,#ff8398);
+    --drop:light-dark(#4a4e69,#c9cde4); --on-drop:light-dark(#fff,#1a1c2e);
+    --shadow:light-dark(#1b1e3c2e,#0009);
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  [hidden] { display:none !important; }
+  body { font:500 14px/1.45 Manrope, system-ui, sans-serif; background:var(--bg); color:var(--text); height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
+  :focus-visible { outline:2px solid var(--x); outline-offset:2px; }
+  input, select, button { font:inherit; color:inherit; }
+  input:not([type=range],[type=checkbox],[type=radio]), select { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:7px 10px; min-width:0; }
+  input::placeholder { color:var(--muted); }
+  input[type=range], input[type=checkbox], input[type=radio] { accent-color:var(--x); }
+  button { background:var(--raised); border:1px solid var(--line); border-radius:8px; padding:7px 12px; cursor:pointer; }
+  button:hover { border-color:var(--muted); }
+  button:disabled { opacity:.5; cursor:default; }
+  .primary { background:var(--x); border-color:var(--x); color:var(--on-x); font-weight:650; }
+  .danger { color:var(--y); }
+  .row { display:flex; gap:8px; align-items:center; }
+  .muted { color:var(--muted); }
+
+  header { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); position:relative; z-index:25; }
+  h1 { font-size:20px; font-weight:800; letter-spacing:-.03em; display:flex; gap:8px; align-items:center; }
+  h1 i { font-style:normal; color:var(--x); }
+  .mark { width:32px; height:32px; }
+  .stats { display:flex; gap:18px; margin-left:auto; color:var(--muted); font-size:13px; }
+  .stats b { color:var(--text); font-variant-numeric:tabular-nums; }
+  .size { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:13px; }
+  .size input { width:100px; }
+  .menu { position:relative; }
+  .menu summary { list-style:none; cursor:pointer; background:var(--raised); border:1px solid var(--line); border-radius:8px; padding:7px 12px; }
+  .menu summary::-webkit-details-marker { display:none; }
+  .menu > div { position:absolute; right:0; top:calc(100% + 6px); width:270px; background:var(--raised); border:1px solid var(--line); border-radius:10px; padding:6px; box-shadow:0 12px 30px var(--shadow); }
+  .menu button { display:block; width:100%; text-align:left; background:none; border:0; }
+  .menu button:hover { background:var(--line); }
+  .theme { display:flex; justify-content:space-between; align-items:center; padding:6px 12px; }
+  .menu small { display:block; color:var(--muted); }
+
+  main { flex:1; display:flex; min-height:0; }
+  aside { width:330px; flex:none; display:flex; flex-direction:column; background:var(--panel); min-height:0; }
+  #aside { border-right:1px solid var(--line); }
+  #aside.over { box-shadow:inset 0 0 0 2px var(--x); }
+  .controls { padding:12px; display:flex; flex-direction:column; gap:10px; border-bottom:1px solid var(--line); }
+  .tabs { display:grid; grid-template-columns:repeat(3,1fr); background:var(--bg); border-radius:8px; padding:3px; }
+  .tabs button { background:none; border:0; padding:5px; border-radius:6px; color:var(--muted); }
+  .tabs button[aria-pressed=true] { background:var(--raised); color:var(--text); font-weight:600; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { padding:3px 10px; border-radius:99px; font-size:12.5px; }
+  .chips button[aria-pressed=true] { background:var(--x); border-color:var(--x); color:var(--on-x); font-weight:600; }
+  #more { max-height:45vh; overflow-y:auto; }
+  #more summary { cursor:pointer; color:var(--muted); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .grid label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--muted); min-width:0; }
+  .grid select, .grid input { color:var(--text); font-size:13px; padding:6px 8px; width:100%; }
+  .grid label.check { flex-direction:row; align-items:center; gap:7px; font-size:13px; }
+  .grid label.check input { width:auto; }
+  .bar { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; }
+  .bar select { padding:4px 6px; }
+  .link { background:none; border:0; padding:0; color:var(--x); }
+  #list { flex:1; overflow-y:auto; padding:8px; min-height:0; }
+  .item { display:flex; gap:11px; align-items:center; padding:7px; border-radius:9px; cursor:grab; user-select:none; touch-action:pan-y; }
+  .item:hover { background:var(--raised); }
+  .item.selected { background:var(--raised); box-shadow:inset 0 0 0 1px var(--x); }
+  .item img, .item .ph { width:44px; height:62px; object-fit:cover; border-radius:5px; background:var(--line); flex:none; pointer-events:none; }
+  .item .info { flex:1; min-width:0; }
+  .item .name { font-weight:600; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .item .meta { font-size:12px; color:var(--muted); }
+  .tag { display:inline-block; border-radius:5px; padding:1px 6px; margin:3px 5px 0 0; font-size:11.5px; font-weight:600; background:var(--line); }
+  .tag.dropped { background:var(--drop); color:var(--on-drop); }
+  .tag.score { background:none; color:var(--text); padding-left:0; }
+  .mini { width:22px; height:22px; flex:none; border:1px solid var(--muted); border-radius:4px; position:relative; }
+  .mini i { position:absolute; width:6px; height:6px; margin:-3px; border-radius:50%; background:var(--y); }
+  .empty { color:var(--muted); padding:14px 8px; }
+
+  .stage { flex:1; min-width:0; display:grid; grid-template-columns:38px 1fr 38px; grid-template-rows:38px 1fr 38px; padding:6px; }
+  .stage .end { background:none; border-color:transparent; font-weight:650; text-align:center; padding:4px; min-height:0; }
+  .stage .end:hover, .stage .end:focus { border-color:var(--line); }
+  #top { grid-area:1/2; color:var(--y); } #bottom { grid-area:3/2; color:var(--muted); }
+  #left { grid-area:2/1; writing-mode:vertical-rl; transform:rotate(180deg); color:var(--muted); }
+  #right { grid-area:2/3; writing-mode:vertical-rl; color:var(--x); }
+  #chart { grid-area:2/2; position:relative; border:1px solid var(--line); border-radius:12px; min-height:0;
+    background:
+      linear-gradient(to right, var(--line), var(--x)) center/100% 2px no-repeat,
+      linear-gradient(to top, var(--line), var(--y)) center/2px 100% no-repeat,
+      radial-gradient(circle, var(--line) 1.2px, transparent 1.6px) center/28px 28px,
+      linear-gradient(to right, transparent 50%, light-dark(#434bdf24,#7f88ff30)),
+      linear-gradient(to top, transparent 50%, light-dark(#ff5c7830,#ff5c7830)), var(--panel); }
+  #chart.over { box-shadow:0 0 0 2px var(--x); }
+  .quad { position:absolute; color:var(--muted); font-size:13px; font-weight:600; pointer-events:none; padding:10px 14px; }
+  #welcome { position:absolute; inset:0; display:grid; place-content:center; text-align:center; padding:20px; pointer-events:none; }
+  #welcome p { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 22px; max-width:380px; }
+  .pin { position:absolute; width:var(--w,48px); aspect-ratio:2/3; transform:translate(-50%,-50%); border:0; border-radius:6px; cursor:grab; touch-action:none; background:var(--raised); padding:0; box-shadow:0 0 0 1px var(--shadow), 0 3px 10px var(--shadow); }
+  .pin img { display:block; width:100%; height:100%; object-fit:cover; border-radius:6px; pointer-events:none; }
+  .pin span { display:block; font-size:9px; line-height:1.2; padding:8px 3px 0; overflow:hidden; height:100%; pointer-events:none; }
+  .pin.dropped { outline:2px dashed var(--drop); outline-offset:0; }
+  .pin.dropped img { filter:grayscale(1); }
+  .pin.dim { opacity:.14; }
+  .pin:hover { z-index:5; opacity:1; }
+  .pin.selected { z-index:6; opacity:1; outline:3px solid var(--x); }
+  .pin b { position:absolute; left:50%; transform:translateX(-50%); font:800 10px/14px Manrope, system-ui, sans-serif; padding:0 4px; border-radius:4px; white-space:nowrap; pointer-events:none; }
+  .pin b.score { bottom:-6px; background:var(--panel); color:var(--text); box-shadow:0 0 0 1px var(--line); }
+  .pin b.drop { top:-7px; background:var(--drop); color:var(--on-drop); }
+  .ghost { position:fixed; pointer-events:none; z-index:40; opacity:.9; }
+  #tip { position:fixed; z-index:35; pointer-events:none; background:var(--raised); border:1px solid var(--line); border-radius:8px; padding:7px 10px; max-width:240px; box-shadow:0 8px 20px var(--shadow); font-size:13px; }
+
+  #details { border-left:1px solid var(--line); overflow-y:auto; padding:16px; gap:16px; }
+  #details > * { flex:none; }
+  .head { display:flex; gap:14px; }
+  .head img { width:104px; height:150px; object-fit:cover; border-radius:8px; flex:none; }
+  .head h2 { font-size:17px; line-height:1.25; overflow-wrap:anywhere; }
+  .close { align-self:flex-end; margin-bottom:-8px; }
+  .scores { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; }
+  .scores div { background:var(--raised); border-radius:8px; padding:8px 4px; font-size:12px; color:var(--muted); }
+  .scores b { display:block; font-size:18px; color:var(--text); }
+  .slide { display:grid; grid-template-columns:1fr auto; gap:2px 8px; margin-bottom:10px; }
+  .slide input { grid-column:1/-1; width:100%; }
+  .slide.y input { accent-color:var(--y); }
+  h3 { font-size:13px; color:var(--muted); font-weight:600; margin-bottom:6px; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:5px 16px; }
+  dt { color:var(--muted); }
+  dd { text-align:right; overflow-wrap:anywhere; }
+  .text { white-space:pre-line; overflow-wrap:anywhere; }
+  #details a { color:var(--x); }
+
+  #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:50; background:var(--raised); border:1px solid var(--line); border-radius:10px; padding:10px 14px; display:flex; gap:14px; align-items:center; box-shadow:0 10px 30px var(--shadow); max-width:min(560px,92vw); }
+  #toast.error { border-color:var(--y); }
+  dialog { margin:auto; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:20px; width:min(420px,92vw); }
+  dialog::backdrop { background:#0f1122a0; }
+  dialog form { display:flex; flex-direction:column; gap:12px; }
+  dialog h2 { font-size:18px; }
+  @media (max-width:1100px) { #details { position:fixed; right:0; top:0; bottom:0; z-index:30; box-shadow:-10px 0 30px var(--shadow); } }
+  @media (max-width:760px) {
+    main { flex-direction:column-reverse; }
+    #aside { width:auto; height:48%; border-right:0; border-top:1px solid var(--line); }
+    #more { max-height:22vh; }
+    .stats, .size { display:none; }
+    #details { width:min(340px,100%); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="7"><path d="M12 55 28 12 44 55" stroke="currentColor"/><path d="M5 40H59" stroke="var(--x)"/></g><circle cx="50" cy="17" r="8" fill="#ff5c78"/></svg><span>Ani<i>Axis</i></span></h1>
+  <form id="load" class="row">
+    <input type="text" id="user" placeholder="AniList username" aria-label="AniList username" autocomplete="off" required>
+    <button class="primary" id="loadBtn">Sync</button>
+  </form>
+  <select id="account" aria-label="Switch account"></select>
+  <div class="stats" id="stats"></div>
+  <label class="size">Cover size <input type="range" id="size" min="24" max="110"></label>
+  <details class="menu" id="menu">
+    <summary>Menu</summary>
+    <div>
+      <button id="update">Update details from AniList<small>Refreshes scores, statuses and info. Positions stay put.</small></button>
+      <button id="export">Back up to a file<small>Saves every account and position.</small></button>
+      <button id="importBtn">Restore from a file<small>Adds the backup to what is here.</small></button>
+      <label class="theme">Theme<select id="theme"><option value="">Match system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <button id="wipe" class="danger">Erase data…</button>
+    </div>
+  </details>
+  <input type="file" id="import" accept=".json,application/json" hidden>
+</header>
+<main>
+  <aside id="aside" aria-label="Your shows">
+    <div class="controls">
+      <div class="tabs" id="view">
+        <button data-v="todo">To place</button><button data-v="placed">On chart</button><button data-v="all">All</button>
+      </div>
+      <input type="search" id="search" placeholder="Search titles, studios, notes" aria-label="Search">
+      <div class="chips" id="statuses"></div>
+      <details id="more">
+        <summary id="moreLabel">More filters</summary>
+        <div class="grid">
+          <label>Genre<select id="fGenre"></select></label>
+          <label>Format<select id="fFormat"></select></label>
+          <label>Studio<select id="fStudio"></select></label>
+          <label>Source<select id="fSource"></select></label>
+          <label>Your score<select id="fScore"><option value="">Any</option><option value="scored">Scored</option><option value="none">Not scored</option><option value="9-10">9 to 10</option><option value="7-8.9">7 to 8.9</option><option value="5-6.9">5 to 6.9</option><option value="0.1-4.9">Below 5</option></select></label>
+          <label>Length<select id="fLength"><option value="">Any</option><option value="1-1">1 episode</option><option value="2-13">2 to 13</option><option value="14-26">14 to 26</option><option value="27-99999">27 or more</option></select></label>
+          <label>Released from<input type="number" id="fFrom" min="1900" max="2100" placeholder="Year"></label>
+          <label>Released to<input type="number" id="fTo" min="1900" max="2100" placeholder="Year"></label>
+          <label class="check"><input type="checkbox" id="fRewatched">Rewatched</label>
+          <label class="check"><input type="checkbox" id="fNotes">Has notes</label>
+        </div>
+      </details>
+      <div class="bar">
+        <span id="count" class="muted"></span>
+        <button class="link" id="clear">Clear filters</button>
+        <select id="sort" aria-label="Sort by">
+          <option value="title">Title</option><option value="score">Your score</option><option value="average">AniList score</option>
+          <option value="finished">Recently finished</option><option value="year">Newest release</option><option value="popularity">Popularity</option><option value="episodes">Most episodes</option>
+        </select>
+      </div>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <section class="stage" aria-label="Chart">
+    <input type="text" class="end" id="top" aria-label="Top label">
+    <input type="text" class="end" id="left" aria-label="Left label">
+    <div id="chart"></div>
+    <input type="text" class="end" id="right" aria-label="Right label">
+    <input type="text" class="end" id="bottom" aria-label="Bottom label">
+  </section>
+  <aside id="details" aria-label="Show details" hidden></aside>
+</main>
+<div id="tip" hidden></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="wipeBox">
+  <form id="wipeForm">
+    <h2>Erase saved data</h2>
+    <p>This removes shows and positions from this browser for good. Your AniList account is not affected.</p>
+    <label class="row"><input type="radio" name="scope" value="one" checked><span id="wipeOne"></span></label>
+    <label class="row"><input type="radio" name="scope" value="all">Everything, all accounts</label>
+    <label>Type ERASE to confirm<br><input type="text" id="wipeWord" autocomplete="off"></label>
+    <div class="row"><button type="button" id="wipeBackup">Back up first</button><span style="flex:1"></span>
+      <button type="button" id="wipeCancel">Cancel</button><button class="danger" id="wipeGo" disabled>Erase</button></div>
+  </form>
+</dialog>
+<script>
+'use strict';
+// These names predate AniAxis. Keep them: renaming would orphan everyone's saved charts.
+const KEY = 'anime-chart-v2', OLD_KEY = 'anime-chart-v1';
+const $ = id => document.getElementById(id);
+const ENDS = ['top', 'bottom', 'left', 'right'];
+const DEFAULTS = { top: 'Like', bottom: 'Dislike', left: 'Forgettable', right: 'Memorable' };
+const STATUS = { COMPLETED: 'Completed', DROPPED: 'Dropped', CURRENT: 'Watching', PAUSED: 'Paused', REPEATING: 'Rewatching' };
+const FORMAT = { TV: 'TV', TV_SHORT: 'TV short', MOVIE: 'Movie', SPECIAL: 'Special', OVA: 'OVA', ONA: 'ONA', MUSIC: 'Music video' };
+
+/* ---------- Saved data ----------
+   accounts: '@username' -> { user, shows: id -> show, places: id -> {x,y} }, with x,y from 0..1, top left origin. */
+const fresh = () => ({ v: 2, current: '', accounts: {}, labels: { ...DEFAULTS }, size: 48 });
+const keyOf = user => '@' + user.toLowerCase();
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const clamp = n => Math.min(1, Math.max(0, n));
+const NUMBERS = ['score', 'progress', 'repeat', 'episodes', 'duration', 'year', 'average', 'popularity'];
+const STRINGS = ['title', 'cover', 'url', 'status', 'format', 'season', 'source', 'started', 'finished', 'notes', 'description'];
+const LISTS = ['alt', 'genres', 'studios'];
+
+// Keep only well-formed fields. Unknown ones stay absent, so a later sync can fill them in.
+function cleanShow(raw) {
+  const s = { id: raw.id };
+  for (const k of NUMBERS) if (Number.isFinite(raw[k])) s[k] = raw[k];
+  for (const k of STRINGS) if (typeof raw[k] === 'string' && raw[k]) s[k] = raw[k];
+  for (const k of LISTS) if (Array.isArray(raw[k])) s[k] = raw[k].filter(v => typeof v === 'string');
+  s.title ||= 'Untitled';
+  for (const k of ['cover', 'url']) if (s[k] && !s[k].startsWith('https://')) delete s[k];
+  return s;
+}
+
+function cleanAccount(raw) {
+  const acc = { user: String(raw.user), shows: {}, places: {} };
+  for (const s of Object.values(isObj(raw.shows) ? raw.shows : {})) if (isObj(s) && Number.isInteger(s.id)) acc.shows[s.id] = cleanShow(s);
+  for (const [id, p] of Object.entries(isObj(raw.places) ? raw.places : {})) {
+    if (Object.hasOwn(acc.shows, id) && isObj(p) && Number.isFinite(p.x) && Number.isFinite(p.y)) acc.places[id] = { x: clamp(p.x), y: clamp(p.y) };
+  }
+  return acc;
+}
+
+function clean(raw) {
+  const out = fresh();
+  if (!isObj(raw)) throw new Error('This is not an AniAxis backup.');
+  if (Number.isFinite(raw.size)) out.size = Math.min(110, Math.max(24, raw.size));
+  if (raw.v === 2 && isObj(raw.accounts)) {
+    for (const a of Object.values(raw.accounts)) if (isObj(a) && a.user) out.accounts[keyOf(String(a.user))] = cleanAccount(a);
+    for (const end of ENDS) if (typeof raw.labels?.[end] === 'string') out.labels[end] = raw.labels[end];
+    out.current = Object.hasOwn(out.accounts, raw.current) ? raw.current : Object.keys(out.accounts)[0] || '';
+  } else if (isObj(raw.shows) && isObj(raw.places)) { // first version: one account, different axes
+    if (raw.user) { out.current = keyOf(String(raw.user)); out.accounts[out.current] = cleanAccount(raw); }
+  } else throw new Error('This is not an AniAxis backup.');
+  return out;
+}
+
+function load() {
+  const text = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
+  if (!text) return fresh();
+  try { return clean(JSON.parse(text)); }
+  catch {
+    localStorage.setItem(KEY + '-unreadable', text); // never discard data we failed to read
+    toast('Your saved chart could not be read. A copy was kept in this browser; restore a backup if you have one.', { error: true });
+    return fresh();
+  }
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+  catch { toast('This browser could not save your chart. Use Menu, Back up to a file.', { error: true }); return false; }
+}
+
+let state = fresh();
+let selected = null;
+const NOBODY = { user: '', shows: {}, places: {} };
+const acc = () => state.accounts[state.current] || NOBODY;
+
+/* ---------- Helpers ---------- */
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
+  return node;
+}
+let toastTimer;
+function toast(text, { error = false, action, run, stay = false } = {}) {
+  clearTimeout(toastTimer);
+  const box = $('toast');
+  box.className = error ? 'error' : '';
+  box.replaceChildren(el('span', { textContent: text }));
+  if (action) box.append(el('button', { textContent: action, onclick: () => { box.hidden = true; run(); } }));
+  if (error || stay) box.append(el('button', { textContent: 'Close', onclick: () => { box.hidden = true; } }));
+  else toastTimer = setTimeout(() => { box.hidden = true; }, 7000);
+  box.hidden = false;
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const words = v => v.charAt(0) + v.slice(1).toLowerCase().replaceAll('_', ' ');
+const statusName = s => STATUS[s.status] || 'Unknown status';
+const isDropped = s => s.status === 'DROPPED';
+const formatName = f => FORMAT[f] || words(f);
+const dateText = d => { // 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD'
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, day || 1).toLocaleDateString(undefined, { year: 'numeric', ...(m && { month: 'short' }), ...(day && { day: 'numeric' }) });
+};
+const toUnit = p => ({ x: Math.round(p.x * 200 - 100), y: Math.round(100 - p.y * 200) });
+const signed = n => (n > 0 ? '+' : '') + n;
+const minutes = s => (s.duration || 0) * ((s.progress || 0) + (s.repeat || 0) * (s.episodes || 0));
+const hours = m => m >= 60 ? `${Math.round(m / 60).toLocaleString()} h` : `${m} min`;
+
+/* ---------- Filters ---------- */
+let view = 'todo';
+const statuses = new Set();
+const inRange = (n, range) => { const [lo, hi] = range.split('-').map(Number); return n >= lo && n <= hi; };
+const TESTS = {
+  fGenre: (s, v) => s.genres?.includes(v),
+  fFormat: (s, v) => s.format === v,
+  fStudio: (s, v) => s.studios?.includes(v),
+  fSource: (s, v) => s.source === v,
+  fScore: (s, v) => v === 'none' ? !s.score : v === 'scored' ? s.score > 0 : inRange(s.score || 0, v),
+  fLength: (s, v) => inRange(s.episodes || 0, v),
+  fFrom: (s, v) => s.year >= Number(v),
+  fTo: (s, v) => s.year <= Number(v),
+  fRewatched: s => s.repeat > 0 || s.status === 'REPEATING',
+  fNotes: s => !!s.notes
+};
+const valueOf = id => $(id).type === 'checkbox' ? $(id).checked : $(id).value;
+function matcher() {
+  const query = $('search').value.trim().toLowerCase();
+  const active = Object.keys(TESTS).filter(valueOf).map(id => [TESTS[id], valueOf(id)]);
+  $('moreLabel').textContent = active.length ? `More filters (${active.length} on)` : 'More filters';
+  $('clear').hidden = !active.length && !statuses.size && !query;
+  return s => (!statuses.size || statuses.has(s.status)) && active.every(([test, v]) => test(s, v)) &&
+    (!query || [s.title, ...(s.alt || []), ...(s.studios || []), s.notes || ''].some(t => t.toLowerCase().includes(query)));
+}
+const byTitle = (a, b) => a.title.localeCompare(b.title);
+const SORTS = {
+  title: byTitle,
+  finished: (a, b) => (b.finished || '').localeCompare(a.finished || '') || byTitle(a, b)
+};
+const sorter = k => SORTS[k] || ((a, b) => (b[k] || 0) - (a[k] || 0) || byTitle(a, b));
+
+function fillSelect(id, values, label = v => v) {
+  const before = $(id).value;
+  const names = [...new Set(values.filter(Boolean))].sort((a, b) => label(a).localeCompare(label(b)));
+  $(id).replaceChildren(new Option('Any', ''), ...names.map(v => new Option(label(v), v)));
+  $(id).value = names.includes(before) ? before : '';
+}
+
+/* ---------- Drawing ---------- */
+function render() {
+  const { user, shows, places } = acc();
+  const all = Object.values(shows);
+  if (!shows[selected]) selected = null;
+
+  const keys = Object.keys(state.accounts);
+  $('account').hidden = keys.length < 2;
+  $('account').replaceChildren(...keys.map(k => new Option(state.accounts[k].user, k)));
+  $('account').value = state.current;
+  $('update').disabled = !user;
+  $('wipe').disabled = !keys.length;
+  $('size').value = state.size;
+  for (const end of ENDS) if (document.activeElement !== $(end)) $(end).value = state.labels[end];
+
+  const scored = all.filter(s => s.score > 0);
+  const stat = (value, name) => el('span', {}, el('b', { textContent: value }), ' ' + name);
+  $('stats').replaceChildren(...(all.length ? [
+    stat(`${Object.keys(places).length} / ${all.length}`, 'placed'),
+    scored.length > 0 && stat((scored.reduce((t, s) => t + s.score, 0) / scored.length).toFixed(1), 'average score'),
+    stat(hours(all.reduce((t, s) => t + minutes(s), 0)), 'watched')
+  ].filter(Boolean) : []));
+
+  fillSelect('fGenre', all.flatMap(s => s.genres || []));
+  fillSelect('fStudio', all.flatMap(s => s.studios || []));
+  fillSelect('fFormat', all.map(s => s.format), formatName);
+  fillSelect('fSource', all.map(s => s.source), words);
+  for (const st of statuses) if (!all.some(s => s.status === st)) statuses.delete(st);
+  $('statuses').replaceChildren(...Object.keys(STATUS).map(st => {
+    const n = all.filter(s => s.status === st).length;
+    return n > 0 && el('button', { textContent: `${STATUS[st]} ${n}`, ariaPressed: String(statuses.has(st)),
+      onclick: () => { statuses.has(st) ? statuses.delete(st) : statuses.add(st); render(); } });
+  }).filter(Boolean));
+  drawList();
+  drawChart();
+  drawDetails();
+}
+
+function drawList() {
+  const { shows, places } = acc();
+  const test = matcher();
+  const rows = Object.values(shows).filter(s => view === 'all' || (view === 'placed') === !!places[s.id]).filter(test).sort(sorter($('sort').value));
+  for (const b of $('view').children) b.ariaPressed = String(b.dataset.v === view);
+  $('count').textContent = plural(rows.length, 'show');
+  const scroll = $('list').scrollTop;
+  keepFocus($('list'), () => $('list').replaceChildren(...rows.map(s => {
+    const p = places[s.id];
+    const meta = [s.format && formatName(s.format), s.year, s.episodes && plural(s.episodes, 'episode')].filter(Boolean).join(' · ');
+    const row = el('div', { className: 'item' + (s.id === selected ? ' selected' : ''), tabIndex: 0, role: 'button' },
+      s.cover ? el('img', { src: s.cover, alt: '', loading: 'lazy' }) : el('div', { className: 'ph' }),
+      el('div', { className: 'info' },
+        el('div', { className: 'name', textContent: s.title }),
+        meta && el('div', { className: 'meta', textContent: meta }),
+        el('span', { className: 'tag' + (isDropped(s) ? ' dropped' : ''), textContent: statusName(s) }),
+        s.score > 0 && el('span', { className: 'tag score', textContent: `★ ${s.score}` })));
+    if (p) {
+      const dot = el('i');
+      dot.style.left = p.x * 100 + '%';
+      dot.style.top = p.y * 100 + '%';
+      row.append(el('div', { className: 'mini', title: 'Position on the chart' }, dot));
+    }
+    draggable(row, s.id);
+    return row;
+  })));
+  $('list').scrollTop = scroll;
+  if (!rows.length) $('list').append(el('div', { className: 'empty', textContent:
+    !Object.keys(shows).length ? 'Your shows will appear here after you sync.'
+      : !$('clear').hidden ? 'No shows here match your filters.'
+      : view === 'todo' ? 'Everything is on the chart.' : 'Nothing on the chart yet. Drag a show over from To place.' }));
+}
+
+function keepFocus(box, draw) {
+  const id = box.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  draw();
+  if (id) box.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true });
+}
+
+const cover = s => [
+  s.cover ? el('img', { src: s.cover, alt: '' }) : el('span', { textContent: s.title }),
+  isDropped(s) && el('b', { className: 'drop', textContent: 'DROP' }),
+  s.score > 0 && el('b', { className: 'score', textContent: `★ ${s.score}` })
+];
+const pinClass = s => 'pin' + (isDropped(s) ? ' dropped' : '');
+
+function setPin(pin, p) { pin.style.left = p.x * 100 + '%'; pin.style.top = p.y * 100 + '%'; }
+
+function drawChart() {
+  const { user, shows, places } = acc();
+  const test = matcher();
+  const chart = $('chart');
+  $('tip').hidden = true;
+  chart.style.setProperty('--w', state.size + 'px');
+  const extras = [];
+  if (ENDS.every(e => state.labels[e] === DEFAULTS[e])) { // captions only make sense for the standard axes
+    for (const [text, v, h] of [['Liked, but forgettable', 'top', 'left'], ['Favorites', 'top', 'right'],
+      ['Best left forgotten', 'bottom', 'left'], ['Memorably bad', 'bottom', 'right']]) {
+      const q = el('div', { className: 'quad', textContent: text });
+      q.style[v] = q.style[h] = 0;
+      extras.push(q);
+    }
+  }
+  if (!user) extras.push(el('div', { id: 'welcome' }, el('p', {}, 'Enter your AniList username at the top and press Sync, then drag your shows onto the chart.')));
+  keepFocus(chart, () => chart.replaceChildren(...extras, ...Object.entries(places).map(([id, p]) => {
+    const s = shows[id];
+    const pin = el('button', { className: pinClass(s) + (s.id === selected ? ' selected' : '') + (test(s) ? '' : ' dim'),
+      ariaLabel: `${s.title}, ${statusName(s)}${s.score ? `, scored ${s.score}` : ''}` }, cover(s));
+    setPin(pin, p);
+    pin.onpointerenter = () => {
+      const r = pin.getBoundingClientRect(), tip = $('tip');
+      tip.replaceChildren(el('strong', { textContent: s.title }), el('div', { className: 'muted', textContent: `${statusName(s)} · ${s.score ? `★ ${s.score}` : 'Not scored'}` }));
+      tip.hidden = false;
+      tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + 'px';
+      tip.style.top = (r.top - tip.offsetHeight - 12 > 0 ? r.top - tip.offsetHeight - 12 : r.bottom + 12) + 'px';
+    };
+    pin.onpointerleave = () => { $('tip').hidden = true; };
+    draggable(pin, s.id);
+    return pin;
+  })));
+}
+
+function drawDetails() {
+  const { shows, places } = acc();
+  const s = shows[selected], box = $('details');
+  box.hidden = !s;
+  if (!s) return;
+  const p = places[s.id];
+  const fact = (name, value) => value ? [el('dt', { textContent: name }), el('dd', { textContent: value })] : [];
+  const score = (value, name) => el('div', {}, el('b', { textContent: value }), name);
+  const diff = s.score && s.average ? Math.round((s.score - s.average / 10) * 10) / 10 : null;
+
+  const slider = (axis, name) => {
+    const out = el('output', { textContent: signed(toUnit(p)[axis]) });
+    const input = el('input', { type: 'range', min: -100, max: 100, ariaLabel: name });
+    input.value = toUnit(p)[axis];
+    input.oninput = () => {
+      p[axis] = axis === 'x' ? (Number(input.value) + 100) / 200 : (100 - Number(input.value)) / 200;
+      out.textContent = signed(Number(input.value));
+      const pin = $('chart').querySelector(`[data-id="${s.id}"]`);
+      if (pin) setPin(pin, p);
+    };
+    input.onchange = () => { save(); drawList(); };
+    return el('label', { className: 'slide ' + axis }, el('span', { textContent: name }), out, input);
+  };
+
+  box.replaceChildren(...[
+    el('button', { className: 'close', textContent: 'Close', onclick: () => select(null) }),
+    el('div', { className: 'head' },
+      s.cover && el('img', { src: s.cover, alt: '' }),
+      el('div', {}, el('h2', { textContent: s.title }),
+        s.alt?.length > 0 && el('div', { className: 'muted', textContent: s.alt[0] }),
+        el('span', { className: 'tag' + (isDropped(s) ? ' dropped' : ''), textContent: statusName(s) }))),
+    el('div', { className: 'scores' }, score(s.score || '–', 'You'), score(s.average ? (s.average / 10).toFixed(1) : '–', 'AniList'),
+      score(diff === null ? '–' : signed(diff), 'Difference')),
+    p ? el('div', {}, el('h3', { textContent: 'Position' }), slider('x', state.labels.right || 'Horizontal'), slider('y', state.labels.top || 'Vertical'),
+        el('button', { textContent: 'Remove from chart', onclick: () => unplace(s.id) }))
+      : el('button', { className: 'primary', textContent: 'Place on chart', onclick: () => place(s.id, { x: .5, y: .5 }) }),
+    el('dl', {},
+      fact('Watched', s.progress !== undefined && `${s.progress}${s.episodes ? ` of ${s.episodes}` : ''} episodes`),
+      fact('Rewatches', s.repeat),
+      fact('Time spent', minutes(s) > 0 && hours(minutes(s))),
+      fact('Started', s.started && dateText(s.started)),
+      fact('Finished', s.finished && dateText(s.finished)),
+      fact('Format', s.format && formatName(s.format)),
+      fact('Released', [s.season && words(s.season), s.year].filter(Boolean).join(' ')),
+      fact('Studio', s.studios?.join(', ')),
+      fact('Source', s.source && words(s.source)),
+      fact('Popularity', s.popularity && `${s.popularity.toLocaleString()} users`)),
+    s.genres?.length > 0 && el('div', {}, el('h3', { textContent: 'Genres' }), s.genres.map(g => el('span', { className: 'tag', textContent: g }))),
+    s.notes && el('div', {}, el('h3', { textContent: 'Your notes' }), el('p', { className: 'text', textContent: s.notes })),
+    s.description && el('div', {}, el('h3', { textContent: 'Synopsis' }), el('p', { className: 'text', textContent: s.description })),
+    s.url && el('a', { href: s.url, target: '_blank', rel: 'noopener', textContent: 'Open on AniList' })
+  ].filter(Boolean));
+}
+
+/* ---------- Moving shows ---------- */
+function select(id) { if (id !== selected) $('details').scrollTop = 0; selected = id; render(); }
+function place(id, p) { acc().places[id] = { x: clamp(p.x), y: clamp(p.y) }; save(); render(); }
+function unplace(id) {
+  const account = acc(), old = account.places[id];
+  if (!old) return;
+  delete account.places[id];
+  save();
+  render();
+  toast(`Removed ${account.shows[id].title} from the chart.`, { action: 'Undo', run: () => {
+    const now = state.accounts[keyOf(account.user)];
+    if (now?.shows[id]) { now.places[id] = old; save(); render(); }
+  } });
+}
+
+const inside = (e, node) => {
+  const r = node.getBoundingClientRect();
+  return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+};
+
+function draggable(node, id) {
+  node.dataset.id = id;
+  node.addEventListener('pointerdown', start => {
+    if (start.button !== 0) return;
+    const r = node.getBoundingClientRect(), onChart = node.classList.contains('pin');
+    // Keep hold of a cover where it was grabbed, so it does not jump.
+    const dx = onChart ? r.left + r.width / 2 - start.clientX : 0, dy = onChart ? r.top + r.height / 2 - start.clientY : 0;
+    let ghost = null;
+    const move = e => {
+      if (e.pointerId !== start.pointerId) return;
+      if (!ghost) {
+        if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 4) return;
+        const s = acc().shows[id];
+        ghost = el('div', { className: pinClass(s) + ' ghost' }, cover(s));
+        ghost.style.setProperty('--w', state.size + 'px');
+        document.body.append(ghost);
+        if (onChart) node.style.visibility = 'hidden';
+        $('tip').hidden = true;
+      }
+      ghost.style.left = e.clientX + dx + 'px';
+      ghost.style.top = e.clientY + dy + 'px';
+      $('chart').classList.toggle('over', inside(e, $('chart')));
+      $('aside').classList.toggle('over', onChart && inside(e, $('aside')));
+    };
+    const end = e => {
+      if (e.pointerId !== start.pointerId) return;
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      $('chart').classList.remove('over');
+      $('aside').classList.remove('over');
+      node.style.visibility = '';
+      ghost?.remove();
+      if (e.type === 'pointercancel') return;
+      if (!ghost) select(id);
+      else if (inside(e, $('chart'))) {
+        const c = $('chart').getBoundingClientRect();
+        place(id, { x: (e.clientX + dx - c.left) / c.width, y: (e.clientY + dy - c.top) / c.height });
+      } else if (onChart && inside(e, $('aside'))) unplace(id);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+  });
+  node.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(id); }
+  });
+}
+
+// Arrow keys nudge the selected cover, Delete removes it, Escape closes the details.
+addEventListener('keydown', e => {
+  if (e.target.matches('input, select') || $('wipeBox').open) return;
+  if (e.key === 'Escape') { $('menu').open = false; return select(null); }
+  const p = acc().places[selected];
+  if (!p) return;
+  if (e.key === 'Delete') return unplace(selected);
+  const step = e.shiftKey ? .05 : .01;
+  const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+  if (d) { e.preventDefault(); place(selected, { x: p.x + d[0], y: p.y + d[1] }); }
+});
+
+/* ---------- AniList ---------- */
+const QUERY = `query ($user: String, $chunk: Int) {
+  MediaListCollection(userName: $user, type: ANIME, chunk: $chunk, perChunk: 500) {
+    hasNextChunk
+    user { name }
+    lists { entries {
+      status score(format: POINT_10_DECIMAL) progress repeat notes
+      startedAt { year month day } completedAt { year month day }
+      media {
+        id siteUrl format episodes duration season seasonYear source genres averageScore popularity description(asHtml: false)
+        title { userPreferred romaji english native } coverImage { large medium }
+        startDate { year } studios(isMain: true) { nodes { name } }
+      }
+    } }
+  }
+}`;
+
+const fuzzyDate = d => d?.year ? [d.year, d.month, d.month && d.day].filter(Boolean).map(n => String(n).padStart(2, '0')).join('-') : '';
+function plain(html) { // descriptions contain simple markup; parsed inertly and reduced to text
+  const text = new DOMParser().parseFromString((html || '').replace(/\s*<br\s*\/?>\s*/gi, '\n'), 'text/html').body.textContent.replace(/\n{2,}/g, '\n').trim();
+  return text.length > 600 ? text.slice(0, 600).trimEnd() + '…' : text;
+}
+function toShow({ media: m, ...entry }) {
+  const title = m.title.userPreferred || m.title.romaji || m.title.english || m.title.native;
+  return cleanShow({
+    id: m.id, title, alt: [...new Set([m.title.english, m.title.romaji, m.title.native])].filter(t => t && t !== title),
+    cover: m.coverImage?.large || m.coverImage?.medium, url: m.siteUrl, format: m.format, episodes: m.episodes, duration: m.duration,
+    season: m.season, year: m.seasonYear || m.startDate?.year, source: m.source, genres: m.genres, average: m.averageScore, popularity: m.popularity,
+    studios: m.studios?.nodes?.map(n => n.name), description: plain(m.description),
+    status: entry.status, score: entry.score || 0, progress: entry.progress || 0, repeat: entry.repeat || 0, notes: entry.notes,
+    started: fuzzyDate(entry.startedAt), finished: fuzzyDate(entry.completedAt)
+  });
+}
+
+async function fetchList(user) {
+  const shows = {};
+  let name = user;
+  for (let chunk = 1; chunk <= 100; chunk++) {
+    const res = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ query: QUERY, variables: { user, chunk } })
+    });
+    if (res.status === 429) throw new Error('AniList is limiting requests. Wait a minute and try again.');
+    const body = await res.json().catch(() => null);
+    const data = body?.data?.MediaListCollection;
+    if (!res.ok || !data) throw new Error(`AniList said: ${body?.errors?.[0]?.message || `error ${res.status}`}`);
+    name = data.user?.name || name;
+    for (const list of data.lists) for (const e of list.entries) if (e.status !== 'PLANNING' && e.media) shows[e.media.id] = toShow(e);
+    if (!data.hasNextChunk) break;
+  }
+  return { name, shows };
+}
+
+const YOURS = ['status', 'score', 'progress', 'repeat', 'notes', 'started', 'finished'];
+
+// A normal sync only adds: new shows, and fields a saved show has no value for yet.
+// With update on, saved details are replaced too. Positions are never touched, and nothing is removed.
+async function sync(user, update = false) {
+  $('loadBtn').disabled = $('update').disabled = true;
+  $('loadBtn').textContent = 'Syncing…';
+  try {
+    const { name, shows } = await fetchList(user);
+    const key = keyOf(name);
+    const account = state.accounts[key] ||= { user: name, shows: {}, places: {} };
+    let added = 0, changed = 0;
+    for (const s of Object.values(shows)) {
+      const old = account.shows[s.id];
+      if (!old) { account.shows[s.id] = s; added++; continue; }
+      const differs = YOURS.some(k => old[k] !== undefined && old[k] !== s[k]);
+      if (differs) changed++;
+      account.shows[s.id] = update ? s : { ...s, ...old };
+    }
+    if (state.current !== key) selected = null;
+    state.current = key;
+    $('user').value = name;
+    const saved = save();
+    render();
+    if (!saved) return;
+    navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear this under storage pressure
+    if (update) toast(`Details updated. ${plural(added, 'new show')} added, positions unchanged.`);
+    else if (changed) toast(`${plural(added, 'new show')} added. ${plural(changed, 'saved show')} changed on AniList and ${changed === 1 ? 'was' : 'were'} left alone.`,
+      { action: 'Update details', run: () => sync(name, true), stay: true });
+    else toast(added ? `${plural(added, 'new show')} added.` : 'Nothing new on AniList.');
+  } catch (err) {
+    toast(err instanceof TypeError ? 'Could not reach AniList. Check your connection and try again.' : err.message, { error: true });
+  } finally {
+    $('loadBtn').disabled = false;
+    $('update').disabled = !acc().user;
+    $('loadBtn').textContent = 'Sync';
+  }
+}
+
+/* ---------- Controls ---------- */
+$('load').onsubmit = e => { e.preventDefault(); const user = $('user').value.trim(); if (user) sync(user); };
+$('account').onchange = e => { state.current = e.target.value; $('user').value = acc().user; selected = null; save(); render(); };
+$('view').onclick = e => { if (e.target.dataset.v) { view = e.target.dataset.v; drawList(); } };
+const refilter = () => { drawList(); drawChart(); };
+$('search').oninput = refilter;
+for (const id of Object.keys(TESTS)) $(id).oninput = refilter;
+$('sort').onchange = drawList;
+$('clear').onclick = () => {
+  $('search').value = '';
+  statuses.clear();
+  for (const id of Object.keys(TESTS)) $(id).type === 'checkbox' ? $(id).checked = false : $(id).value = '';
+  render();
+};
+$('size').oninput = e => { state.size = Number(e.target.value); $('chart').style.setProperty('--w', state.size + 'px'); };
+$('size').onchange = save;
+for (const end of ENDS) {
+  $(end).oninput = e => { state.labels[end] = e.target.value; save(); };
+  $(end).onchange = e => { if (!e.target.value.trim()) state.labels[end] = e.target.value = DEFAULTS[end]; save(); render(); };
+}
+addEventListener('click', e => { if (!e.target.closest('#menu') || e.target.closest('#menu button')) $('menu').open = false; });
+$('update').onclick = () => sync(acc().user, true);
+
+function backup() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }));
+  el('a', { href: url, download: 'aniaxis-backup.json' }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$('export').onclick = $('wipeBackup').onclick = backup;
+$('importBtn').onclick = () => $('import').click();
+$('import').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const next = clean(JSON.parse(await file.text()));
+    const clash = Object.entries(next.accounts).some(([k, a]) => Object.keys(a.places).some(id => state.accounts[k]?.places[id]));
+    if (clash && !confirm('Some shows in this backup are already on your chart. Move them to their backed-up positions? Everything else stays as it is.')) return;
+    if (!Object.keys(state.accounts).length) state = next;
+    else for (const [k, a] of Object.entries(next.accounts)) {
+      const mine = state.accounts[k] ||= { user: a.user, shows: {}, places: {} };
+      for (const [id, s] of Object.entries(a.shows)) mine.shows[id] = { ...s, ...mine.shows[id] };
+      Object.assign(mine.places, a.places);
+    }
+    if (next.current) state.current = next.current;
+    $('user').value = acc().user;
+    const saved = save();
+    render();
+    if (saved) toast('Backup restored.');
+  } catch (err) {
+    toast(err instanceof SyntaxError ? 'That file is not a readable backup.' : err.message, { error: true });
+  }
+};
+
+$('wipe').onclick = () => {
+  $('wipeForm').reset();
+  $('wipeGo').disabled = true;
+  $('wipeOne').textContent = `Only ${acc().user}`;
+  $('wipeBox').showModal();
+};
+$('wipeWord').oninput = e => { $('wipeGo').disabled = e.target.value.trim().toUpperCase() !== 'ERASE'; };
+$('wipeCancel').onclick = () => $('wipeBox').close();
+$('wipeForm').onsubmit = e => {
+  e.preventDefault();
+  if ($('wipeGo').disabled) return;
+  if (new FormData(e.target).get('scope') === 'all') state = fresh();
+  else { delete state.accounts[state.current]; state.current = Object.keys(state.accounts)[0] || ''; }
+  // Older copies would otherwise bring erased shows back.
+  localStorage.removeItem(OLD_KEY);
+  localStorage.removeItem(KEY + '-unreadable');
+  save();
+  $('user').value = acc().user;
+  $('wipeBox').close();
+  render();
+  toast('Erased.');
+};
+
+// Follow changes made in another tab, so two open tabs cannot overwrite each other.
+addEventListener('storage', e => {
+  if (e.key !== KEY || !e.newValue) return;
+  try { state = clean(JSON.parse(e.newValue)); render(); } catch { /* keep what is on screen */ }
+});
+
+const setTheme = v => { document.documentElement.style.colorScheme = v || 'light dark'; };
+try { $('theme').value = localStorage.getItem('aniaxis-theme') || ''; } catch { /* storage blocked */ }
+if ($('theme').selectedIndex < 0) $('theme').value = '';
+setTheme($('theme').value);
+$('theme').onchange = e => { setTheme(e.target.value); try { localStorage.setItem('aniaxis-theme', e.target.value); } catch { /* applies until reload */ } };
+
+state = load();
+$('user').value = acc().user;
+render();
+</script>
+</body>
+</html>
