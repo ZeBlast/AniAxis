@@ -386,13 +386,13 @@ function settings() {
   } },
     field('Score format', h('select', { name: 'scoreFormat' }, options(Object.entries(FORMATS).map(([k, f]) => [k, f.label]), state.scoreFormat)), true),
     field('Theme', h('select', { name: 'theme' }, options([['dark', 'Night sky'], ['light', 'Star atlas (light)'], ['auto', 'Match my device']], document.documentElement.dataset.theme)), true),
-    h('div', { className: 'wide' }, check('autoSync', 'Sync with AniList automatically when I open Shelf', state.autoSync)),
+    h('div', { className: 'wide' }, check('autoSync', 'Sync with AniList automatically when I open Orrery', state.autoSync)),
     field('TMDB API key or read access token', h('input', { name: 'tmdbKey', value: state.tmdbKey, autocomplete: 'off', spellcheck: false }), true),
     h('p', { className: 'wide muted' }, 'For movie and TV search. Make a free account at themoviedb.org, then open Settings → API. The key stays in this browser and is left out of backups.'),
     h('button', { className: 'primary wide' }, 'Save'));
   dialog('Settings', form,
     h('h3', {}, 'On your phone'),
-    h('p', { className: 'muted' }, 'Add Shelf to your home screen to open it like an app: in Safari use Share → Add to Home Screen, in Chrome use the menu → Add to Home screen. On iPhone and iPad the home screen app keeps its own library, separate from Safari, so add it before you import, or back up and restore. Safari may also erase a website’s data if you do not visit for a while.'),
+    h('p', { className: 'muted' }, 'Add Orrery to your home screen to open it like an app: in Safari use Share → Add to Home Screen, in Chrome use the menu → Add to Home screen. On iPhone and iPad the home screen app keeps its own library, separate from Safari, so add it before you import, or back up and restore. Safari may also erase a website’s data if you do not visit for a while.'),
     h('h3', {}, 'Backup'),
     h('p', { className: 'muted' }, 'Your library lives only in this browser. Back it up to keep a copy or move it to another device.'),
     h('div', { className: 'row wrap' },
@@ -412,7 +412,7 @@ function backup() {
   const { tmdbKey, ...data } = state;
   data.entries = Object.fromEntries(Object.entries(data.entries).map(([k, e]) => [k, stripTmdb(e)]));
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-  h('a', { href: url, download: 'shelf-backup.json' }).click();
+  h('a', { href: url, download: 'orrery-backup.json' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -428,7 +428,7 @@ async function restore(file) {
     $('dialog').close();
     refreshTmdb();
   } catch {
-    toast('That file is not a Shelf backup.');
+    toast('That file is not an Orrery backup.');
   }
 }
 
@@ -486,7 +486,7 @@ function importDialog() {
     h('div', { className: 'wide' }, check('overwrite', 'Replace changes I made here with what is on AniList', false)),
     h('button', { className: 'primary wide' }, 'Import'),
     status);
-  dialog('Import from AniList', h('p', { className: 'muted' }, 'Brings in your anime and manga with scores, statuses, progress, dates, notes, custom lists and favourites. It only reads from AniList, and afterwards Shelf syncs by itself when you open it (you can turn that off in Settings).'), form);
+  dialog('Import from AniList', h('p', { className: 'muted' }, 'Brings in your anime and manga with scores, statuses, progress, dates, notes, custom lists and favourites. It only reads from AniList, and afterwards Orrery syncs by itself when you open it (you can turn that off in Settings).'), form);
 }
 
 function statsDialog() {
