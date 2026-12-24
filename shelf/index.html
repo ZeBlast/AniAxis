@@ -2,29 +2,33 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shelf</title>
 <meta name="description" content="Track anime, manga, TV shows and movies in one list.">
-<meta name="theme-color" content="#0d1929">
-<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f6f8f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1929" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Shelf">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>Shelf</h1>
   <nav id="kinds" aria-label="Type"></nav>
-  <div class="row">
+  <div class="row actions-bar">
     <button id="add" class="primary">Add title</button>
-    <button id="import">Import AniList</button>
+    <button id="import">Import<span class="long"> AniList</span></button>
     <button id="stats">Stats</button>
     <button id="settings">Settings</button>
   </div>
 </header>
 <main>
   <aside>
-    <input id="query" type="search" placeholder="Filter your list" aria-label="Filter your list">
+    <input id="query" type="search" enterkeyhint="search" placeholder="Filter your list" aria-label="Filter your list">
     <div id="lists"></div>
-    <div class="row">
+    <div class="row list-tools">
       <button id="newList">New list</button>
       <button id="editLists" hidden>Edit lists</button>
     </div>

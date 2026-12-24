@@ -45,9 +45,9 @@ aside details select { width:100%; margin-top:8px; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; min-width:0; }
 .open { border:0; border-radius:0; padding:0; background:var(--raised); }
 .open img, .open .nocover { display:block; width:100%; aspect-ratio:2/3; object-fit:cover; }
-.nocover { display:grid; place-items:center; padding:6px; background:var(--raised); overflow:hidden; text-align:center; }
+.nocover { overflow-wrap:anywhere; display:grid; place-items:center; padding:6px; background:var(--raised); overflow:hidden; text-align:center; }
 .info { padding:8px 10px; flex:1; display:flex; flex-direction:column; gap:3px; min-width:0; }
-h3 { font-size:13.5px; }
+h3 { font-size:13.5px; overflow-wrap:anywhere; }
 .info p { font-size:12px; }
 .genres { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .foot { display:flex; gap:8px; align-items:center; justify-content:space-between; margin-top:auto; font-variant-numeric:tabular-nums; min-height:28px; }
@@ -62,6 +62,7 @@ footer { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; justify
 dialog { margin:auto; width:min(640px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:14px; padding:18px; }
 dialog::backdrop { background:#0009; }
 dialog > * + * { margin-top:12px; }
+.head h2 { min-width:0; overflow-wrap:anywhere; }
 .head { display:flex; justify-content:space-between; gap:12px; align-items:start; }
 .fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .fields label:not(.check) { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--muted); min-width:0; }
@@ -85,9 +86,54 @@ form.row input { flex:1; }
 .bars i { height:10px; background:var(--accent); border-radius:0 4px 4px 0; }
 #toast { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); background:var(--raised); border:1px solid var(--warm); border-radius:10px; padding:10px 14px; width:max-content; max-width:calc(100vw - 32px); z-index:10; }
 
+html:has(dialog[open]) { overflow:hidden; }
+dialog { overscroll-behavior:contain; }
+button, summary, label { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+header { padding-left:max(16px,env(safe-area-inset-left)); padding-right:max(16px,env(safe-area-inset-right)); padding-top:max(10px,env(safe-area-inset-top)); }
+footer { padding-bottom:max(20px,env(safe-area-inset-bottom)); }
+
+/* Fingers: 44px targets, and 16px text so iOS does not zoom into a focused field. */
+@media (pointer:coarse) {
+  button, input:not([type=checkbox]), select { min-height:44px; min-width:44px; }
+  input:not([type=checkbox]), select, textarea, .fields label > :not(span) { font-size:16px; }
+  input[type=checkbox] { width:20px; height:20px; }
+  input[type=date] { appearance:none; -webkit-appearance:none; display:block; width:100%; }
+  summary, .check { min-height:44px; }
+  summary { line-height:44px; }
+  .about a, footer a { display:inline-block; line-height:44px; min-width:44px; }
+  .chips button { padding:2px 14px; }
+}
+
+/* Phones and short screens: dialogs fill the screen, with their title and Save button always in reach. */
+@media (max-width:700px), (max-height:500px) {
+  dialog { width:100%; max-width:100%; height:100dvh; max-height:100dvh; border:0; border-radius:0; padding:0 max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left)); }
+  dialog > :last-child { margin-bottom:max(16px,env(safe-area-inset-bottom)); }
+  dialog > .head { position:sticky; top:0; z-index:1; background:var(--panel); align-items:center; padding:max(10px,env(safe-area-inset-top)) 0 8px; margin:0; }
+  .save-bar { position:sticky; bottom:0; background:var(--panel); padding:10px 0 max(10px,env(safe-area-inset-bottom)); justify-content:space-between; }
+  .save-bar .primary { flex:1; order:2; }
+  dialog > form.fields:last-child { margin-bottom:0; }
+}
+
 @media (max-width:700px) {
-  main { grid-template-columns:minmax(0,1fr); padding:10px; }
-  #lists { flex-direction:row; overflow-x:auto; }
+  header { gap:8px; padding-bottom:8px; }
+  nav { flex:1 1 270px; flex-wrap:nowrap; }
+  .head h2 { font-size:18px; }
+  nav button { flex:1; padding-left:2px; padding-right:2px; }
+  .long { display:none; }
+  .actions-bar { position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--panel); border-top:1px solid var(--line); padding:6px max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left)); }
+  .actions-bar button { flex:1; padding-left:4px; padding-right:4px; }
+  body { padding-bottom:calc(64px + env(safe-area-inset-bottom)); }
+  #toast { bottom:calc(72px + env(safe-area-inset-bottom)); }
+  main { grid-template-columns:minmax(0,1fr); padding:10px; gap:10px; }
+  aside { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:start; }
+  #query, #lists { grid-column:1/-1; }
+  aside details { grid-column:1; grid-row:3; }
+  aside details[open] { grid-column:1/-1; grid-row:4; }
+  .list-tools { grid-column:2; grid-row:3; }
+  #lists { flex-direction:row; overflow-x:auto; scrollbar-width:none; }
   #lists button { flex:none; }
+  .bar { margin-bottom:8px; }
   .grid { grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; }
+  .search-form { flex-wrap:wrap; }
+  .search-form select { flex:1 0 100%; }
 }

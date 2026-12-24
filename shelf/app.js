@@ -55,14 +55,20 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 
+const toastBox = $('toast');
 function toast(text) {
-  $('toast').textContent = text;
-  $('toast').hidden = !text;
+  // An open dialog covers the rest of the page, so the message has to go inside it.
+  ($('dialog').open ? $('dialog') : document.body).append(toastBox);
+  toastBox.textContent = text;
+  toastBox.hidden = !text;
   clearTimeout(toast.timer);
-  if (text) toast.timer = setTimeout(() => $('toast').hidden = true, 6000);
+  if (text) toast.timer = setTimeout(() => toastBox.hidden = true, 6000);
 }
 
-const persist = () => save(state).catch(() => toast('Could not save. Your browser is blocking or has run out of storage. Back up to a file now.'));
+// Asks the browser not to clear the library when it is short of space.
+const keepStorage = () => navigator.storage?.persist?.().catch(() => {});
+
+const persist = () => save(state).then(keepStorage).catch(() => toast('Could not save. Your browser is blocking or has run out of storage. Back up to a file now.'));
 
 function change(key, patch) {
   const before = state.entries[key];
@@ -147,9 +153,12 @@ function dialog(title, ...body) {
 }
 
 const field = (label, control, wide) => h('label', { className: wide ? 'wide' : '' }, h('span', {}, label), control);
-const number = (name, value, max, step = 1) => h('input', { name, type: 'number', min: 0, max: max || '', step, value: value || 0 });
+const number = (name, value, max, step = 1) => h('input', { name, type: 'number', inputMode: step === 1 ? 'numeric' : 'decimal', min: 0, max: max || '', step, value: value || 0 });
 const check = (name, label, on) => h('label', { className: 'check' }, h('input', { name, type: 'checkbox', checked: on }), label);
-const dateInput = (name, value) => h('input', { name, value, placeholder: 'YYYY-MM-DD', pattern: '\\d{4}(-\\d{2}(-\\d{2})?)?' });
+// The phone's date picker cannot hold AniList's partial dates (a year, or a year and month), so those stay as text.
+const dateInput = (name, value) => h('input', /^(\d{4}-\d{2}-\d{2})?$/.test(value)
+  ? { name, type: 'date', value }
+  : { name, value, placeholder: 'YYYY-MM-DD', pattern: '\\d{4}(-\\d{2}(-\\d{2})?)?' });
 
 function scoreInput(name, score) {
   const f = state.scoreFormat;
@@ -196,7 +205,7 @@ function editor(key) {
       check('favourite', 'Favourite', e.favourite), check('private', 'Private', e.private), check('hidden', 'Hide from status lists', e.hidden),
       state.customLists.map(n => h('label', { className: 'check' },
         h('input', { name: 'list', type: 'checkbox', value: n, checked: e.customLists.includes(n) }), n))),
-    h('div', { className: 'wide row' },
+    h('div', { className: 'wide row save-bar' },
       h('button', { type: 'submit', className: 'primary' }, 'Save'),
       h('button', { type: 'button', className: 'danger', onclick: () => {
         if (!confirm(`Remove “${e.title}” from your lists?`)) return;
@@ -218,9 +227,9 @@ function editor(key) {
 let searchKind = 'screen', searchRun = 0;
 
 function addDialog() {
-  const input = h('input', { type: 'search', placeholder: 'Title…', required: true, 'aria-label': 'Title to search for' });
+  const input = h('input', { type: 'search', enterKeyHint: 'search', placeholder: 'Title…', required: true, 'aria-label': 'Title to search for' });
   const out = h('div', { className: 'found', 'aria-live': 'polite' });
-  const form = h('form', { className: 'row', onsubmit: event => { event.preventDefault(); search(input.value.trim(), out); } },
+  const form = h('form', { className: 'row search-form', onsubmit: event => { event.preventDefault(); input.blur(); search(input.value.trim(), out); } },
     h('select', { 'aria-label': 'Where to search', onchange: ev => { searchKind = ev.target.value; out.replaceChildren(); } },
       options([['screen', 'Movies & TV'], ['ANIME', 'Anime'], ['MANGA', 'Manga']], searchKind)),
     input, h('button', { className: 'primary' }, 'Search'));
@@ -301,6 +310,8 @@ function settings() {
     h('p', { className: 'wide muted' }, 'For movie and TV search. Make a free account at themoviedb.org, then open Settings → API. The key stays in this browser and is left out of backups.'),
     h('button', { className: 'primary wide' }, 'Save'));
   dialog('Settings', form,
+    h('h3', {}, 'On your phone'),
+    h('p', { className: 'muted' }, 'Add Shelf to your home screen to open it like an app: in Safari use Share → Add to Home Screen, in Chrome use the menu → Add to Home screen. On iPhone and iPad the home screen app keeps its own library, separate from Safari, so add it before you import, or back up and restore. Safari may also erase a website’s data if you do not visit for a while.'),
     h('h3', {}, 'Backup'),
     h('p', { className: 'muted' }, 'Your library lives only in this browser. Back it up to keep a copy or move it to another device.'),
     h('div', { className: 'row wrap' },
