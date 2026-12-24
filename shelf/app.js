@@ -126,7 +126,7 @@ function scoreInput(name, score) {
 function editor(key) {
   const e = state.entries[key];
   const score = convertScore(e.score, e.scoreFormat, state.scoreFormat);
-  const advanced = [...new Set([...state.advancedScoring, ...Object.keys(e.advancedScores)])];
+  const advanced = [...new Set([...state.advancedScoring, ...Object.keys(e.advancedScores).filter(n => e.advancedScores[n])])];
   const form = h('form', { className: 'fields', onsubmit: event => {
     event.preventDefault();
     const data = new FormData(form);
