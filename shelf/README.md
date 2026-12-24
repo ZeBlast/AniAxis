@@ -8,6 +8,8 @@ One list for anime, manga, TV shows and movies, with AniList-style statuses, sco
 
 Your library is saved in this browser only. Use **Settings → Back up to a file** to keep a copy or move to another device. Importing again takes AniList's changes, but keeps anything you edited or removed here more recently. Nothing is ever written back to AniList.
 
+Movie and TV details are refreshed from TMDB every five months, because TMDB allows them to be cached for six at most. Backups hold only TMDB numbers and what you entered.
+
 It is a static page with no build step. To run it locally, serve the repository root (`python3 -m http.server`) and open `/shelf/`. Tests: `npm test` in this folder.
 
-This product uses the TMDB API but is not endorsed or certified by TMDB. It is not affiliated with AniList.
+This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. The logo in `tmdb.svg` belongs to TMDB. Shelf is not affiliated with AniList. Use of TMDB is limited to non-commercial purposes under its [API terms](https://www.themoviedb.org/api-terms-of-use).

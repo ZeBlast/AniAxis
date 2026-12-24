@@ -1,4 +1,4 @@
-import { KINDS, STATUSES, FORMATS, statusLabel, convertScore, showScore, newEntry, applyRules, mergeImport, mediaFromAniList, mediaFromTmdb, select, stats } from './model.js';
+import { KINDS, STATUSES, FORMATS, statusLabel, convertScore, showScore, newEntry, applyRules, mergeImport, mediaFromAniList, mediaFromTmdb, select, stats, stripTmdb, tmdbAge, REFRESH_AFTER, EXPIRES_AFTER } from './model.js';
 import { importAniList, searchAniList, searchTmdb, tmdbDetails } from './api.js';
 import { load, save } from './store.js';
 
@@ -7,6 +7,41 @@ const blank = () => ({ version: 1, entries: {}, deleted: {}, customLists: [], ad
 let state = blank();
 const filter = { kind: '', status: '', list: '', favourite: false, genres: [], year: '', country: '', query: '', sort: 'title' };
 let shown = 60;
+
+// Re-fetches ageing movie and TV details, and drops any that cannot be renewed in time.
+let refreshing = false;
+async function refreshTmdb() {
+  if (refreshing) return;
+  refreshing = true;
+  const groups = new Map();
+  for (const e of Object.values(state.entries)) if (e.source === 'tmdb' && tmdbAge(e) > REFRESH_AFTER) {
+    const id = `${e.kind}:${e.id}`;
+    groups.set(id, [...groups.get(id) || [], e.key]);
+  }
+  for (const keys of groups.values()) {
+    const first = state.entries[keys[0]];
+    if (!first) continue;
+    let d = null, gone = false;
+    if (state.tmdbKey) {
+      try { d = await tmdbDetails(state.tmdbKey, first.kind, first.id); } catch (error) { gone = error.status === 404; }
+    }
+    for (const key of keys) {
+      const e = state.entries[key];
+      if (!e) continue;
+      const found = d && (e.season === null || d.seasons?.some(s => s.season_number === e.season));
+      if (found) {
+        const media = mediaFromTmdb(e.kind, d, e.season);
+        state.entries[key] = { ...e, ...media, genres: e.genresEdited ? e.genres : media.genres };
+      } else if (gone || d || !state.tmdbKey || tmdbAge(e) > EXPIRES_AFTER) {
+        state.entries[key] = stripTmdb(e);
+      }
+    }
+  }
+  refreshing = false;
+  if (!groups.size) return;
+  await persist();
+  render();
+}
 
 // All text from AniList and TMDB goes in as text nodes, never as HTML.
 function h(tag, props = {}, ...children) {
@@ -259,6 +294,7 @@ function settings() {
     persist();
     render();
     $('dialog').close();
+    refreshTmdb();
   } },
     field('Score format', h('select', { name: 'scoreFormat' }, options(Object.entries(FORMATS).map(([k, f]) => [k, f.label]), state.scoreFormat)), true),
     field('TMDB API key or read access token', h('input', { name: 'tmdbKey', value: state.tmdbKey, autocomplete: 'off', spellcheck: false }), true),
@@ -277,11 +313,12 @@ function settings() {
         render();
         $('dialog').close();
       } }, 'Erase everything')),
-    h('p', { className: 'muted attribution' }, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Not affiliated with AniList.'));
+    h('p', { className: 'muted' }, 'Backups hold only the TMDB number of each movie and show, plus what you entered. Restoring fetches the titles and posters again, which needs your TMDB key.'));
 }
 
 function backup() {
   const { tmdbKey, ...data } = state;
+  data.entries = Object.fromEntries(Object.entries(data.entries).map(([k, e]) => [k, stripTmdb(e)]));
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
   h('a', { href: url, download: 'shelf-backup.json' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -292,11 +329,12 @@ async function restore(file) {
     const data = JSON.parse(await file.text());
     if (data.version !== 1 || typeof data.entries !== 'object') throw new Error();
     if (!confirm(`Replace your library with the ${Object.keys(data.entries).length} titles in this file?`)) return;
-    const entries = Object.fromEntries(Object.entries(data.entries).map(([k, e]) => [k, newEntry(e)]));
+    const entries = Object.fromEntries(Object.entries(data.entries).map(([k, e]) => [k, stripTmdb(newEntry(e))]));
     state = { ...blank(), ...data, entries, tmdbKey: state.tmdbKey };
     persist();
     render();
     $('dialog').close();
+    refreshTmdb();
   } catch {
     toast('That file is not a Shelf backup.');
   }
@@ -405,3 +443,4 @@ try {
   throw new Error('storage unavailable');
 }
 render();
+refreshTmdb();

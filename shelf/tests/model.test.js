@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { convertScore, showScore, newEntry, applyRules, entryFromAniList, mergeImport, tmdbGenres, mediaFromTmdb, select, stats } from '../model.js';
+import { convertScore, showScore, newEntry, applyRules, entryFromAniList, mergeImport, tmdbGenres, mediaFromTmdb, select, stats, stripTmdb, tmdbAge } from '../model.js';
 
 const row = (patch = {}) => ({
   status: 'COMPLETED', score: 8.5, progress: 12, repeat: 1, updatedAt: 100, createdAt: 50, notes: 'n',
@@ -77,4 +77,16 @@ test('filtering, sorting and stats across kinds', () => {
   assert.deepEqual(select(all, { list: 'Best' }).map(e => e.title), ['A']);
   const s = stats(all);
   assert.deepEqual([s.total, s.episodes, s.mean], [2, 24, 87.5]);
+});
+
+test('expired TMDB data is dropped and your own entries stay', () => {
+  const media = mediaFromTmdb('movie', { id: 9, title: 'Film', overview: 'o', poster_path: '/p.jpg', genres: [{ name: 'Drama' }] });
+  const e = newEntry({ ...media, score: 8, notes: 'mine', status: 'COMPLETED', progress: 1 });
+  const s = stripTmdb(e);
+  assert.deepEqual([s.title, s.cover, s.description, s.genres], ['Movie #9', '', '', []]);
+  assert.deepEqual([s.id, s.score, s.notes, s.status, s.progress], [9, 8, 'mine', 'COMPLETED', 1]);
+  assert.deepEqual(stripTmdb({ ...e, genres: ['Mine'], genresEdited: true }).genres, ['Mine']);
+  assert.ok(tmdbAge(s) > 180 * 864e5, 'stripped entries are refetched');
+  const anime = entryFromAniList(row(), 'POINT_10');
+  assert.equal(stripTmdb(anime), anime);
 });

@@ -126,6 +126,23 @@ export function tmdbGenres(names, keywords = []) {
   return [...new Set(out)].sort();
 }
 
+// TMDB's terms allow its data to be cached for 6 months at most.
+// Refresh from 5 months, and drop whatever is still unrefreshed at 6.
+export const REFRESH_AFTER = 150 * 864e5;
+export const EXPIRES_AFTER = 180 * 864e5;
+export const tmdbAge = (e, now = Date.now()) => now - (e.fetchedAt ?? e.addedAt);
+
+// What is left is the TMDB ID and what you entered yourself.
+export function stripTmdb(e) {
+  if (e.source !== 'tmdb') return e;
+  const season = e.season === null ? '' : `, season ${e.season}`;
+  return {
+    ...e, title: `${KINDS[e.kind]} #${e.id}${season}`, titles: [], cover: '', year: null, country: '',
+    genres: e.genresEdited ? e.genres : [], tags: [], studios: [], total: null, duration: null, average: null,
+    description: '', fetchedAt: 0
+  };
+}
+
 // d is a /movie/{id} or /tv/{id} response with keywords (and credits for movies) appended.
 export function mediaFromTmdb(type, d, season = null) {
   const s = season === null ? null : d.seasons.find(x => x.season_number === season);
@@ -135,7 +152,7 @@ export function mediaFromTmdb(type, d, season = null) {
   const date = (s ? s.air_date : d.release_date || d.first_air_date) || '';
   const seasonName = s && (/^season \d+$/i.test(s.name) || !s.name ? `Season ${season}` : s.name);
   return {
-    key: `tmdb:${type}:${d.id}` + (s ? `:s${season}` : ''), source: 'tmdb', kind: type, id: d.id, season,
+    key: `tmdb:${type}:${d.id}` + (s ? `:s${season}` : ''), source: 'tmdb', fetchedAt: Date.now(), kind: type, id: d.id, season,
     title: s ? `${title}: ${seasonName}` : title,
     titles: [...new Set([d.original_title || d.original_name, title].filter(Boolean))],
     cover: poster ? `https://image.tmdb.org/t/p/w342${poster}` : '',

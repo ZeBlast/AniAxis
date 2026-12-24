@@ -76,8 +76,10 @@ export async function tmdb(key, path, params = {}) {
   const res = await fetch(`https://api.themoviedb.org/3/${path}?${query}`,
     { headers: bearer ? { Authorization: `Bearer ${key}` } : {} }).catch(() => null);
   if (res?.ok) return res.json();
-  throw new Error(res?.status === 401 ? 'TMDB rejected the key. Check it in Settings.'
+  const error = new Error(res?.status === 401 ? 'TMDB rejected the key. Check it in Settings.'
     : res ? `TMDB returned an error (${res.status}).` : 'Could not reach TMDB. Check your connection.');
+  error.status = res?.status;
+  throw error;
 }
 
 export const searchTmdb = async (key, query) => (await tmdb(key, 'search/multi', { query, include_adult: false }))
