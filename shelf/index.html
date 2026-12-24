@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shelf</title>
+<meta name="description" content="Track anime, manga, TV shows and movies in one list.">
+<meta name="theme-color" content="#0d1929">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Shelf</h1>
+  <nav id="kinds" aria-label="Type"></nav>
+  <div class="row">
+    <button id="add" class="primary">Add title</button>
+    <button id="import">Import AniList</button>
+    <button id="stats">Stats</button>
+    <button id="settings">Settings</button>
+  </div>
+</header>
+<main>
+  <aside>
+    <input id="query" type="search" placeholder="Filter your list" aria-label="Filter your list">
+    <div id="lists"></div>
+    <div class="row">
+      <button id="newList">New list</button>
+      <button id="editLists" hidden>Edit lists</button>
+    </div>
+    <details>
+      <summary>Genres and filters</summary>
+      <div id="genres" class="chips"></div>
+      <select id="year" aria-label="Year"></select>
+      <select id="country" aria-label="Country"></select>
+    </details>
+  </aside>
+  <section>
+    <div class="row bar">
+      <span id="count" class="muted grow"></span>
+      <select id="sort" aria-label="Sort by">
+        <option value="title">Title</option><option value="score">Score</option><option value="progress">Progress</option>
+        <option value="updated">Last updated</option><option value="added">Last added</option><option value="started">Start date</option>
+        <option value="completed">Finish date</option><option value="year">Release year</option><option value="average">Average score</option>
+        <option value="priority">Priority</option>
+      </select>
+      <button id="view"></button>
+    </div>
+    <div id="empty" hidden>
+      <h2>Your shelf is empty</h2>
+      <p class="muted">Bring over your AniList, or search for something to add.</p>
+      <div class="row"><button id="emptyImport" class="primary">Import from AniList</button><button id="emptyAdd">Add a title</button></div>
+    </div>
+    <div id="results" class="grid"></div>
+    <button id="more" hidden>Show more</button>
+  </section>
+</main>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status" hidden></div>
+<input id="file" type="file" accept="application/json" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

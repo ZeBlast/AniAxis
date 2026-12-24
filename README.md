@@ -15,4 +15,6 @@ Syncing again only adds new shows. Your chart is saved in your browser and stays
 
 AniAxis is one static page, `index.html`, with no build step. It reads public data from the AniList API and never changes your account. It is not affiliated with AniList.
 
+The repository also holds [Shelf](shelf/), a tracker for anime, manga, TV shows and movies that imports your AniList.
+
 The Manrope and Cormorant fonts in `fonts/` are used under the SIL Open Font License.
