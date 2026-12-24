@@ -1,12 +1,18 @@
 import { KINDS, STATUSES, FORMATS, statusLabel, convertScore, showScore, newEntry, applyRules, mergeImport, mediaFromAniList, mediaFromTmdb, select, stats, stripTmdb, tmdbAge, REFRESH_AFTER, EXPIRES_AFTER } from './model.js';
-import { importAniList, searchAniList, searchTmdb, tmdbDetails } from './api.js';
+import { importAniList, searchAniList, searchAniListBoth, searchTmdb, tmdbDetails } from './api.js';
+import { startSky } from './sky.js';
 import { load, save } from './store.js';
 
 const $ = id => document.getElementById(id);
-const blank = () => ({ version: 1, entries: {}, deleted: {}, customLists: [], advancedScoring: [], scoreFormat: 'POINT_10', removedLists: [], username: '', tmdbKey: '', view: 'grid' });
+const blank = () => ({ version: 1, entries: {}, deleted: {}, customLists: [], advancedScoring: [], scoreFormat: 'POINT_10', removedLists: [], username: '', lastSync: 0, autoSync: true, tmdbKey: '', view: 'grid' });
 let state = blank();
 const filter = { kind: '', status: '', list: '', favourite: false, genres: [], year: '', country: '', query: '', sort: 'title' };
-let shown = 60;
+let shown = 60, visible = [];
+const VIEW = 'shelf-view';
+try {
+  const { kind, status, list, favourite, sort } = JSON.parse(localStorage.getItem(VIEW)) || {};
+  Object.assign(filter, Object.fromEntries(Object.entries({ kind, status, list, favourite, sort }).filter(([, v]) => v !== undefined)));
+} catch { /* start with everything shown */ }
 
 // Re-fetches ageing movie and TV details, and drops any that cannot be renewed in time.
 let refreshing = false;
@@ -51,18 +57,19 @@ function h(tag, props = {}, ...children) {
     if (k.startsWith('on') || k in el && k !== 'list') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false));
+  el.append(...children.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false));
   return el;
 }
 
 const toastBox = $('toast');
-function toast(text) {
+function toast(text, actions = []) {
   // An open dialog covers the rest of the page, so the message has to go inside it.
   ($('dialog').open ? $('dialog') : document.body).append(toastBox);
-  toastBox.textContent = text;
+  toastBox.replaceChildren(h('span', {}, text), ...actions.map(([label, run]) =>
+    h('button', { type: 'button', onclick: () => { toastBox.hidden = true; run(); } }, label)));
   toastBox.hidden = !text;
   clearTimeout(toast.timer);
-  if (text) toast.timer = setTimeout(() => toastBox.hidden = true, 6000);
+  if (text) toast.timer = setTimeout(() => toastBox.hidden = true, actions.length ? 8000 : 5000);
 }
 
 // Asks the browser not to clear the library when it is short of space.
@@ -79,14 +86,37 @@ function change(key, patch) {
   render();
 }
 
-function add(media, patch = {}) {
-  const base = newEntry({ ...media, scoreFormat: state.scoreFormat });
-  const entry = applyRules(base, { ...base, ...patch });
-  entry.editedAt = Date.now();
+function put(entry) {
   state.entries[entry.key] = entry;
   delete state.deleted[entry.key];
   persist();
   render();
+}
+
+// A change made straight from a card, which can be taken back.
+function quick(key, patch) {
+  const before = state.entries[key];
+  change(key, patch);
+  const e = state.entries[key];
+  const done = e.status === 'COMPLETED' && before.status !== 'COMPLETED';
+  toast(done ? `Finished ${e.title}` : e.progress !== before.progress ? `${e.title}: ${e.progress}` : `${statusLabel(e.status, e.kind)}: ${e.title}`,
+    [...done ? [['Rate it', () => editor(key)]] : [], ['Undo', () => put(before)]]);
+}
+
+function remove(key) {
+  const before = state.entries[key];
+  delete state.entries[key];
+  state.deleted[key] = Date.now();
+  persist();
+  render();
+  toast(`Removed ${before.title}`, [['Undo', () => put(before)]]);
+}
+
+function add(media, patch = {}) {
+  const base = newEntry({ ...media, scoreFormat: state.scoreFormat });
+  const entry = applyRules(base, { ...base, ...patch });
+  entry.editedAt = Date.now();
+  put(entry);
   return entry;
 }
 
@@ -95,17 +125,23 @@ const scoreText = e => showScore(convertScore(e.score, e.scoreFormat, state.scor
 const progressText = e => e.kind === 'movie' ? '' : `${e.progress} / ${e.total || '?'}`;
 
 function card(e) {
-  const canStep = ['CURRENT', 'REPEATING'].includes(e.status) && (!e.total || e.progress < e.total);
-  return h('article', { className: 'card' },
-    h('button', { className: 'open', onclick: () => editor(e.key), 'aria-label': `Edit ${e.title}` }, cover(e)),
+  const going = ['CURRENT', 'REPEATING'].includes(e.status);
+  const action = going && (!e.total || e.progress < e.total) ? ['+1', `Add one to ${e.title}`, { progress: e.progress + 1 }]
+    : e.status === 'PLANNING' && e.kind === 'movie' ? ['Watched', `Mark ${e.title} watched`, { status: 'COMPLETED' }]
+    : e.status === 'PLANNING' ? ['Start', `Start ${e.title}`, { status: 'CURRENT' }] : null;
+  const score = scoreText(e);
+  return h('article', { className: `card ${e.status.toLowerCase()}`, 'data-key': e.key },
+    h('button', { className: 'open', onclick: () => editor(e.key), 'aria-label': `Edit ${e.title}` }, cover(e),
+      score && h('b', { className: 'score' }, ['POINT_5', 'POINT_3'].includes(state.scoreFormat) ? score : `✦ ${score}`)),
     h('div', { className: 'info' },
       h('h3', {}, e.favourite && h('span', { className: 'fav', title: 'Favourite' }, '♥ '), e.title),
-      h('p', { className: 'muted' }, [KINDS[e.kind], e.year, statusLabel(e.status, e.kind)].filter(Boolean).join(' · ')),
+      h('p', { className: 'muted' }, [KINDS[e.kind], e.year].filter(Boolean).join(' · ')),
       h('p', { className: 'genres muted' }, e.genres.join(', ')),
+      h('p', { className: 'status' }, statusLabel(e.status, e.kind)),
+      h('div', { className: 'orbit', style: `--done:${e.total ? Math.min(100, e.progress / e.total * 100) : 0}%` }, h('i')),
       h('div', { className: 'foot' },
-        h('b', { className: 'score' }, scoreText(e)),
         h('span', {}, progressText(e)),
-        canStep && h('button', { className: 'step', 'aria-label': `Add one to ${e.title}`, onclick: () => change(e.key, { progress: e.progress + 1 }) }, '+1'))));
+        action && h('button', { className: 'step', 'aria-label': action[1], onclick: () => quick(e.key, action[2]) }, action[0]))));
 }
 
 const options = (values, current) => values.map(([value, label]) => h('option', { value, selected: String(value) === String(current) }, label));
@@ -136,18 +172,39 @@ function render() {
   const names = new Intl.DisplayNames(['en'], { type: 'region' });
   $('country').replaceChildren(...options([['', 'Any country'], ...distinct('country').map(c => [c, /^[A-Z]{2}$/.test(c) ? names.of(c) : c])], filter.country));
 
-  const list = select(state.entries, filter, state.scoreFormat);
-  $('count').textContent = `${list.length} title${list.length === 1 ? '' : 's'}`;
+  visible = select(state.entries, filter, state.scoreFormat);
+  $('count').textContent = `${visible.length} title${visible.length === 1 ? '' : 's'}`;
+  const focused = document.activeElement?.closest('.card');
+  const wasStep = document.activeElement?.classList.contains('step');
   $('results').className = state.view;
-  $('results').replaceChildren(...list.slice(0, shown).map(card));
-  $('more').hidden = list.length <= shown;
+  $('results').replaceChildren(...visible.slice(0, shown).map(card));
+  if (focused) $('results').querySelector(`[data-key="${CSS.escape(focused.dataset.key)}"] ${wasStep ? '.step' : '.open'}`)?.focus({ preventScroll: true });
+  $('more').hidden = visible.length <= shown;
   $('empty').hidden = all.length > 0;
+  $('none').hidden = !all.length || visible.length > 0;
+  $('none').textContent = 'No stars here yet. Try another list or filter.';
+  const query = filter.query.trim();
+  $('online').hidden = !query;
+  $('online').textContent = `Search everywhere for “${query}”`;
   $('view').textContent = state.view === 'grid' ? 'List view' : 'Grid view';
+  $('sort').value = filter.sort;
+  try {
+    const { kind, status, list, favourite, sort } = filter;
+    localStorage.setItem(VIEW, JSON.stringify({ kind, status, list, favourite, sort }));
+  } catch { /* the view is just not remembered */ }
+}
+
+function showMore() {
+  if (visible.length <= shown) return;
+  $('results').append(...visible.slice(shown, shown + 60).map(card));
+  shown += 60;
+  $('more').hidden = visible.length <= shown;
 }
 
 function dialog(title, ...body) {
   const d = $('dialog');
-  d.replaceChildren(h('div', { className: 'head' }, h('h2', {}, title), h('button', { onclick: () => d.close(), 'aria-label': 'Close' }, '✕')), ...body.flat());
+  searchRun++; // whatever replaces the search window must not be overwritten by a late answer
+  d.replaceChildren(h('div', { className: 'head' }, h('h2', {}, title), h('button', { onclick: () => d.close(), 'aria-label': 'Close' }, '✕')), ...body.flat().filter(Boolean));
   if (!d.open) d.showModal();
   d.scrollTop = 0;
 }
@@ -167,7 +224,7 @@ function scoreInput(name, score) {
   return number(name, score, FORMATS[f].max, FORMATS[f].step);
 }
 
-function editor(key) {
+function editor(key, back) {
   const e = state.entries[key];
   const score = convertScore(e.score, e.scoreFormat, state.scoreFormat);
   const advanced = [...new Set([...state.advancedScoring, ...Object.keys(e.advancedScores).filter(n => e.advancedScores[n])])];
@@ -187,8 +244,8 @@ function editor(key) {
     if (advanced.length) patch.advancedScores = { ...e.advancedScores, ...Object.fromEntries(advanced.map((n, i) => [n, num(`adv${i}`)])) };
     const genres = data.get('genres').split(',').map(g => g.trim()).filter(Boolean);
     if (genres.join() !== e.genres.join()) Object.assign(patch, { genres, genresEdited: true });
-    $('dialog').close();
     change(key, patch);
+    if (back) back(); else $('dialog').close();
   } },
     field('Status', h('select', { name: 'status' }, options(STATUSES.map(s => [s, statusLabel(s, e.kind)]), e.status))),
     field(`Score (${FORMATS[state.scoreFormat].label})`, scoreInput('score', score)),
@@ -208,14 +265,11 @@ function editor(key) {
     h('div', { className: 'wide row save-bar' },
       h('button', { type: 'submit', className: 'primary' }, 'Save'),
       h('button', { type: 'button', className: 'danger', onclick: () => {
-        if (!confirm(`Remove “${e.title}” from your lists?`)) return;
-        delete state.entries[key];
-        state.deleted[key] = Date.now();
-        $('dialog').close();
-        persist();
-        render();
+        if (back) back(); else $('dialog').close();
+        remove(key);
       } }, 'Remove')));
   dialog(e.title,
+    back && h('button', { className: 'back', onclick: back }, '‹ Back to results'),
     h('div', { className: 'about' }, cover(e), h('div', {},
       h('p', { className: 'muted' }, [KINDS[e.kind], e.format !== 'MOVIE' && e.format?.replace(/_/g, ' '), e.year, e.studios.join(', '), e.average && `Average ${e.average}%`].filter(Boolean).join(' · ')),
       h('p', { className: 'description' }, e.description),
@@ -224,44 +278,64 @@ function editor(key) {
 }
 
 // ---- Search and add ----
-let searchKind = 'screen', searchRun = 0;
+let searchKind = 'all', searchRun = 0, lastQuery = '';
 
-function addDialog() {
-  const input = h('input', { type: 'search', enterKeyHint: 'search', placeholder: 'Title…', required: true, 'aria-label': 'Title to search for' });
+function addDialog(query = lastQuery) {
+  let timer;
+  const input = h('input', { type: 'search', enterKeyHint: 'search', placeholder: 'Movie, show, anime or manga…', value: query, autocomplete: 'off', 'aria-label': 'Title to search for' });
   const out = h('div', { className: 'found', 'aria-live': 'polite' });
-  const form = h('form', { className: 'row search-form', onsubmit: event => { event.preventDefault(); input.blur(); search(input.value.trim(), out); } },
-    h('select', { 'aria-label': 'Where to search', onchange: ev => { searchKind = ev.target.value; out.replaceChildren(); } },
-      options([['screen', 'Movies & TV'], ['ANIME', 'Anime'], ['MANGA', 'Manga']], searchKind)),
+  const go = () => { clearTimeout(timer); search(input.value.trim(), out); };
+  input.oninput = () => { clearTimeout(timer); if (input.value.trim().length !== 1) timer = setTimeout(go, 500); };
+  const form = h('form', { className: 'row search-form', onsubmit: event => { event.preventDefault(); input.blur(); go(); } },
+    h('select', { 'aria-label': 'Where to search', onchange: ev => { searchKind = ev.target.value; go(); } },
+      options([['all', 'Everything'], ['screen', 'Movies & TV'], ['ANIME', 'Anime'], ['MANGA', 'Manga']], searchKind)),
     input, h('button', { className: 'primary' }, 'Search'));
   dialog('Add a title', form, out);
   input.focus();
+  if (query) go();
 }
 
 async function search(query, out) {
-  if (!query) return;
-  if (searchKind === 'screen' && !state.tmdbKey) {
-    out.replaceChildren(h('p', {}, 'Movie and TV search needs a free TMDB key. Add it in ', h('button', { onclick: settings }, 'Settings'), '.'));
-    return;
-  }
   const run = ++searchRun;
-  out.replaceChildren(h('p', { className: 'muted' }, 'Searching…'));
-  try {
-    const found = searchKind === 'screen'
-      ? (await searchTmdb(state.tmdbKey, query)).map(tmdbResult)
-      : (await searchAniList(query, searchKind)).map(aniResult);
-    if (run === searchRun) out.replaceChildren(...found.length ? found : [h('p', {}, 'Nothing found.')]);
-  } catch (error) {
-    if (run === searchRun) out.replaceChildren(h('p', { className: 'danger' }, error.message));
-  }
+  lastQuery = query;
+  if (!query) return out.replaceChildren();
+  const noKey = () => h('p', { className: 'muted' }, 'Movie and TV search needs a free TMDB key. Add it in ', h('button', { onclick: settings }, 'Settings'), '.');
+  if (searchKind === 'screen' && !state.tmdbKey) return out.replaceChildren(noKey());
+
+  const screen = async () => (await searchTmdb(state.tmdbKey, query)).map(tmdbResult);
+  const anime = async () => {
+    const both = await searchAniListBoth(query);
+    return [['Anime', both.anime], ['Manga', both.manga]].flatMap(([label, list]) => list.length ? [h('h3', {}, label), ...list.map(aniResult)] : []);
+  };
+  const jobs = searchKind === 'all'
+    ? [...state.tmdbKey ? [['Movies & TV', async () => (await screen()).slice(0, 8)]] : [], ['', anime]]
+    : [['', searchKind === 'screen' ? screen : async () => (await searchAniList(query, searchKind)).map(aniResult)]];
+
+  // Each source fills its own section as soon as it answers, so a slow one holds up nothing.
+  const sections = jobs.map(() => h('section', {}, h('p', { className: 'muted' }, 'Scanning the sky…')));
+  out.replaceChildren(...sections, ...searchKind === 'all' && !state.tmdbKey ? [noKey()] : []);
+  let empty = 0;
+  jobs.forEach(async ([label, job], i) => {
+    let found;
+    try {
+      found = await job();
+      if (label && found.length) found.unshift(h('h3', {}, label));
+      if (!found.length && ++empty === jobs.length) found = [h('p', {}, 'Nothing found.')];
+    } catch (error) {
+      found = [h('p', { className: 'danger' }, error.message)];
+    }
+    if (run === searchRun) sections[i].replaceChildren(...found);
+  });
 }
 
 const result = (image, title, sub, action) => h('div', { className: 'result' },
   image ? h('img', { src: image, alt: '', loading: 'lazy' }) : h('div', { className: 'nocover' }),
-  h('div', {}, h('h3', {}, title), h('p', { className: 'muted' }, sub)), action);
+  h('div', {}, h('h4', {}, title), h('p', { className: 'muted' }, sub)), action);
 
 function addButton(media) {
-  if (state.entries[media.key]) return h('button', { onclick: () => editor(media.key) }, 'Edit');
-  return h('button', { className: 'primary', onclick: () => editor(add(media).key) }, 'Add');
+  const open = key => editor(key, () => addDialog());
+  if (state.entries[media.key]) return h('button', { onclick: () => open(media.key) }, 'Edit');
+  return h('button', { className: 'primary', onclick: () => open(add(media).key) }, 'Add');
 }
 
 function aniResult(m) {
@@ -299,6 +373,11 @@ function settings() {
     event.preventDefault();
     const data = new FormData(form);
     state.scoreFormat = data.get('scoreFormat');
+    state.autoSync = data.has('autoSync');
+    document.documentElement.dataset.theme = data.get('theme');
+    try { localStorage.setItem('shelf-theme', data.get('theme')); } catch { /* applies until reload */ }
+    redrawSky();
+    tint();
     state.tmdbKey = data.get('tmdbKey').trim();
     persist();
     render();
@@ -306,6 +385,8 @@ function settings() {
     refreshTmdb();
   } },
     field('Score format', h('select', { name: 'scoreFormat' }, options(Object.entries(FORMATS).map(([k, f]) => [k, f.label]), state.scoreFormat)), true),
+    field('Theme', h('select', { name: 'theme' }, options([['dark', 'Night sky'], ['light', 'Star atlas (light)'], ['auto', 'Match my device']], document.documentElement.dataset.theme)), true),
+    h('div', { className: 'wide' }, check('autoSync', 'Sync with AniList automatically when I open Shelf', state.autoSync)),
     field('TMDB API key or read access token', h('input', { name: 'tmdbKey', value: state.tmdbKey, autocomplete: 'off', spellcheck: false }), true),
     h('p', { className: 'wide muted' }, 'For movie and TV search. Make a free account at themoviedb.org, then open Settings → API. The key stays in this browser and is left out of backups.'),
     h('button', { className: 'primary wide' }, 'Save'));
@@ -351,42 +432,61 @@ async function restore(file) {
   }
 }
 
+function applyImport(got, overwrite) {
+  const first = !Object.keys(state.entries).length;
+  const merged = mergeImport(state.entries, state.deleted, got.entries, overwrite);
+  Object.assign(state, { entries: merged.entries, deleted: merged.deleted, advancedScoring: got.advancedScoring, lastSync: Date.now() });
+  // A list renamed or deleted here stays gone unless something is still in it.
+  const used = name => overwrite || !state.removedLists.includes(name) || Object.values(state.entries).some(e => e.customLists.includes(name));
+  state.customLists = [...new Set([...state.customLists, ...got.customLists.filter(used)])];
+  if (first || overwrite) state.scoreFormat = got.scoreFormat;
+  return merged.count;
+}
+
+// Picks up changes made on AniList, at most every six hours. Failures stay quiet: the Import window reports them.
+let syncing = false;
+async function autoSync() {
+  if (syncing || !state.autoSync || !state.username || Date.now() - state.lastSync < 6 * 36e5) return;
+  syncing = true;
+  try {
+    const count = applyImport(await importAniList(state.username, ''), false);
+    await persist();
+    render();
+    if (count.added || count.changed) toast(`Synced with AniList: ${count.added} new, ${count.changed} changed`);
+  } catch { /* offline or private: try again next time */ }
+  syncing = false;
+}
+
 function importDialog() {
   const status = h('p', { className: 'wide', 'aria-live': 'polite' });
   const form = h('form', { className: 'fields', onsubmit: async event => {
     event.preventDefault();
     const data = new FormData(form);
     const button = form.querySelector('button');
-    button.disabled = true;
+    button.disabled = syncing = true;
     try {
       const got = await importAniList(data.get('username').trim(), data.get('token').trim(), text => status.textContent = text);
-      const first = !Object.keys(state.entries).length;
-      const merged = mergeImport(state.entries, state.deleted, got.entries, data.has('overwrite'));
-      Object.assign(state, { entries: merged.entries, deleted: merged.deleted, username: data.get('username').trim(), advancedScoring: got.advancedScoring });
-      // A list renamed or deleted here stays gone unless something is still in it.
-      const used = name => data.has('overwrite') || !state.removedLists.includes(name) || Object.values(state.entries).some(e => e.customLists.includes(name));
-      state.customLists = [...new Set([...state.customLists, ...got.customLists.filter(used)])];
-      if (first || data.has('overwrite')) state.scoreFormat = got.scoreFormat;
+      state.username = data.get('username').trim();
+      const c = applyImport(got, data.has('overwrite'));
       await persist();
       render();
-      const c = merged.count;
       status.textContent = `Done. ${c.added} added, ${c.updated} updated` +
         (c.kept ? `, ${c.kept} kept as you edited them here` : '') + (c.removed ? `, ${c.removed} left out because you removed them here` : '') + '.';
     } catch (error) {
       status.textContent = error.message;
     }
-    button.disabled = false;
+    button.disabled = syncing = false;
   } },
-    field('AniList username', h('input', { name: 'username', value: state.username, required: true, autocomplete: 'off' }), true),
+    field('AniList username', h('input', { name: 'username', value: state.username, required: true, autocomplete: 'off', autocapitalize: 'off' }), true),
     h('details', { className: 'wide' },
       h('summary', {}, 'My list is private, or has private entries'),
       h('p', { className: 'muted' }, 'On anilist.co open Settings → Developer → Create new client, set the redirect URL to https://anilist.co/api/v2/oauth/pin, then open ',
-        h('code', {}, 'https://anilist.co/api/v2/oauth/authorize?client_id=YOUR_ID&response_type=token'), ' and paste the token it shows. It is used for this import only and is not saved.'),
+        h('code', {}, 'https://anilist.co/api/v2/oauth/authorize?client_id=YOUR_ID&response_type=token'), ' and paste the token it shows. It is used for this import only and is not saved, so automatic syncing sees only your public list.'),
       h('input', { name: 'token', type: 'password', placeholder: 'Access token (optional)', autocomplete: 'off' })),
     h('div', { className: 'wide' }, check('overwrite', 'Replace changes I made here with what is on AniList', false)),
     h('button', { className: 'primary wide' }, 'Import'),
     status);
-  dialog('Import from AniList', h('p', { className: 'muted' }, 'Brings in your anime and manga with scores, statuses, progress, dates, notes, custom lists and favourites. It only reads from AniList.'), form);
+  dialog('Import from AniList', h('p', { className: 'muted' }, 'Brings in your anime and manga with scores, statuses, progress, dates, notes, custom lists and favourites. It only reads from AniList, and afterwards Shelf syncs by itself when you open it (you can turn that off in Settings).'), form);
 }
 
 function statsDialog() {
@@ -432,10 +532,11 @@ function listsDialog() {
 }
 
 // ---- Start ----
-$('add').onclick = addDialog;
+$('add').onclick = () => addDialog('');
 $('import').onclick = importDialog;
 $('emptyImport').onclick = importDialog;
-$('emptyAdd').onclick = addDialog;
+$('emptyAdd').onclick = () => addDialog('');
+$('online').onclick = () => { searchKind = 'all'; addDialog(filter.query.trim()); };
 $('stats').onclick = statsDialog;
 $('settings').onclick = settings;
 $('newList').onclick = listsDialog;
@@ -444,7 +545,28 @@ $('file').onchange = e => { if (e.target.files[0]) restore(e.target.files[0]); e
 $('query').oninput = e => { filter.query = e.target.value; shown = 60; render(); };
 for (const id of ['sort', 'year', 'country']) $(id).onchange = e => { filter[id] = e.target.value; shown = 60; render(); };
 $('view').onclick = () => { state.view = state.view === 'grid' ? 'rows' : 'grid'; persist(); render(); };
-$('more').onclick = () => { shown += 60; render(); };
+$('more').onclick = showMore;
+// Load the next titles before the end of the list is reached.
+new IntersectionObserver(([entry]) => entry.isIntersecting && showMore(), { rootMargin: '600px' }).observe($('more'));
+
+// A press and release outside the dialog closes it.
+const outside = e => { const r = $('dialog').getBoundingClientRect(); return e.target === $('dialog') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+let pressedOutside = false;
+$('dialog').onpointerdown = e => pressedOutside = outside(e);
+$('dialog').onclick = e => { if (pressedOutside && outside(e)) $('dialog').close(); };
+
+document.onkeydown = e => {
+  if ($('dialog').open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select')) return;
+  if (e.key === '/') { e.preventDefault(); $('query').focus(); }
+  if (e.key === 'n') { e.preventDefault(); addDialog(''); }
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoSync(); });
+const redrawSky = startSky($('sky'));
+// The phone's status bar follows the theme that is showing.
+const tint = () => document.querySelector('meta[name=theme-color]').content = (document.documentElement.dataset.theme === 'light' || document.documentElement.dataset.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches ? '#fbf8f0' : '#10152b');
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', tint);
+tint();
+navigator.serviceWorker?.register('sw.js').catch(() => {});
 
 try {
   state = { ...blank(), ...await load() };
@@ -454,4 +576,4 @@ try {
   throw new Error('storage unavailable');
 }
 render();
-refreshTmdb();
+refreshTmdb().then(autoSync);

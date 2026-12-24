@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shelf</title>
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('shelf-theme') || 'dark'; } catch { document.documentElement.dataset.theme = 'dark'; }</script>
 <meta name="description" content="Track anime, manga, TV shows and movies in one list.">
-<meta name="theme-color" content="#f6f8f9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0d1929" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#10152b">
 <meta name="apple-mobile-web-app-title" content="Shelf">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -14,11 +14,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<canvas id="sky" aria-hidden="true"></canvas>
 <header>
-  <h1>Shelf</h1>
+  <h1><img src="icon.svg" alt="" width="34" height="34">Shelf</h1>
   <nav id="kinds" aria-label="Type"></nav>
   <div class="row actions-bar">
-    <button id="add" class="primary">Add title</button>
+    <button id="add" class="primary" title="Add a title (N)">Add title</button>
     <button id="import">Import<span class="long"> AniList</span></button>
     <button id="stats">Stats</button>
     <button id="settings">Settings</button>
@@ -51,11 +52,14 @@
       <button id="view"></button>
     </div>
     <div id="empty" hidden>
-      <h2>Your shelf is empty</h2>
+      <svg viewBox="0 0 220 110" width="220" height="110" aria-hidden="true"><path d="M14 86 58 40l46 30 38-52 62 34" fill="none" stroke="currentColor" opacity=".4"/><g fill="currentColor"><circle cx="14" cy="86" r="3"/><circle cx="58" cy="40" r="4"/><circle cx="104" cy="70" r="3"/><circle cx="206" cy="52" r="3"/></g><path class="gold" d="M142 4c2 9 5 12 14 14-9 2-12 5-14 14-2-9-5-12-14-14 9-2 12-5 14-14z"/></svg>
+      <h2>Your sky is empty</h2>
       <p class="muted">Bring over your AniList, or search for something to add.</p>
       <div class="row"><button id="emptyImport" class="primary">Import from AniList</button><button id="emptyAdd">Add a title</button></div>
     </div>
     <div id="results" class="grid"></div>
+    <div id="none" hidden></div>
+    <button id="online" hidden></button>
     <button id="more" hidden>Show more</button>
   </section>
 </main>

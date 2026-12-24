@@ -6,6 +6,8 @@ One list for anime, manga, TV shows and movies, with AniList-style statuses, sco
 2. **Settings**: for movie and TV search, paste a free [TMDB](https://www.themoviedb.org/settings/api) API key.
 3. **Add title**: search movies, TV (whole series or single seasons), anime or manga.
 
+After the first import Shelf syncs with AniList by itself when opened (turn this off in Settings). On a computer, press `/` to filter your list and `N` to add a title. The app opens offline once it has been visited.
+
 On a phone, add it to your home screen to open it like an app. On iPhone and iPad that app keeps its own library, so add it before importing.
 
 Your library is saved in this browser only. Use **Settings → Back up to a file** to keep a copy or move to another device. Importing again takes AniList's changes, but keeps anything you edited or removed here more recently. Nothing is ever written back to AniList.

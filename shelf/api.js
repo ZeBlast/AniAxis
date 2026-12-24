@@ -69,6 +69,13 @@ export async function searchAniList(search, type) {
   return data.Page.media;
 }
 
+export async function searchAniListBoth(search) {
+  const data = await anilist(`query ($search: String) {
+    anime: Page(perPage: 8) { media(search: $search, type: ANIME, sort: SEARCH_MATCH) { ${MEDIA} } }
+    manga: Page(perPage: 8) { media(search: $search, type: MANGA, sort: SEARCH_MATCH) { ${MEDIA} } } }`, { search });
+  return { anime: data.anime.media, manga: data.manga.media };
+}
+
 // Accepts either TMDB credential: the short API key or the long read access token.
 export async function tmdb(key, path, params = {}) {
   const bearer = key.length > 40;

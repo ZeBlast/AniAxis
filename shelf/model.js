@@ -176,7 +176,8 @@ const USER_FIELDS = ['status', 'score', 'scoreFormat', 'advancedScores', 'progre
 // Re-importing takes AniList's changes but keeps anything edited or removed here more recently.
 export function mergeImport(entries, deleted, incoming, overwrite = false) {
   const out = { ...entries }, gone = { ...deleted };
-  const count = { added: 0, updated: 0, kept: 0, removed: 0 };
+  const count = { added: 0, updated: 0, kept: 0, removed: 0, changed: 0 };
+  const mine = e => JSON.stringify(['status', 'score', 'progress', 'progressVolumes', 'repeat', 'notes', 'customLists', 'startedAt', 'completedAt', 'favourite'].map(f => e[f]));
   for (const next of incoming) {
     const old = out[next.key];
     if (!old) {
@@ -193,6 +194,7 @@ export function mergeImport(entries, deleted, incoming, overwrite = false) {
     if (old.genresEdited && !overwrite) { merged.genres = old.genres; merged.genresEdited = true; }
     out[next.key] = merged;
     count[keep ? 'kept' : 'updated']++;
+    if (mine(merged) !== mine(old)) count.changed++;
   }
   return { entries: out, deleted: gone, count };
 }
