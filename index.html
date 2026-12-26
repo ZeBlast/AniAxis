@@ -167,6 +167,10 @@
   dialog::backdrop { background:#0f1122a0; }
   dialog form { display:flex; flex-direction:column; gap:12px; }
   dialog h2 { font-size:18px; }
+  dialog p { color:var(--muted); line-height:1.45; }
+  dialog code { color:var(--text); overflow-wrap:anywhere; user-select:all; }
+  dialog ol { margin:0; padding-left:20px; color:var(--muted); line-height:1.45; display:grid; gap:4px; }
+  #signinId { width:100%; }
   @media (max-width:1100px) { #details.none { display:none; } #details { position:fixed; right:0; top:0; bottom:0; z-index:30; box-shadow:-10px 0 30px var(--shadow); } }
   .phone, .menu .phone, .grip, #sheetBar { display:none; }
   body { touch-action:manipulation; overscroll-behavior:none; -webkit-tap-highlight-color:transparent; }
@@ -319,6 +323,7 @@
     <summary>Menu</summary>
     <div id="menuBox">
       <button id="editMenu" class="phone">Edit axis labels</button>
+      <button id="signin">Sign in with AniList<small id="signinNote">Include your private entries. AniAxis only reads.</small></button>
       <button id="update">Update details from AniList<small>Refreshes scores, statuses and info. Positions stay put.</small></button>
       <button id="export">Back up to a file<small>Saves every account and position.</small></button>
       <button id="importBtn">Restore from a file<small>Adds the backup to what is here.</small></button>
@@ -376,6 +381,20 @@
 </main>
 <div id="tip" hidden></div>
 <div id="toast" role="status" hidden></div>
+<dialog id="signinBox">
+  <form id="signinForm">
+    <h2>Sign in with AniList</h2>
+    <p>Signing in lets AniAxis read your whole list, private entries included, without typing your username. It only reads. Nothing on your AniList is changed.</p>
+    <p>AniAxis needs its own AniList app first. You only do this once:</p>
+    <ol>
+      <li>On anilist.co, open Settings → Developer → Create new client.</li>
+      <li>Give it any name and set its redirect URL to exactly <code id="signinHere"></code></li>
+      <li>Save it and paste its ID number here.</li>
+    </ol>
+    <label>AniList app ID<br><input type="text" id="signinId" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="For example 12345"></label>
+    <div class="row"><span style="flex:1"></span><button type="button" id="signinCancel">Cancel</button><button class="primary" id="signinGo">Sign in</button></div>
+  </form>
+</dialog>
 <dialog id="wipeBox">
   <form id="wipeForm">
     <h2>Erase saved data</h2>
@@ -688,7 +707,7 @@ function drawChart() {
     if (axis === 'x') tick.style.left = (n + 10) * 5 + '%'; else tick.style.top = (10 - n) * 5 + '%';
     extras.push(tick);
   }
-  if (!user) extras.push(el('div', { id: 'welcome' }, el('p', {}, 'Enter your AniList username at the top and press Sync, then add your shows to the chart.')));
+  if (!user) extras.push(el('div', { id: 'welcome' }, el('p', {}, 'Enter your AniList username at the top and press Sync, or sign in from the menu to include private entries. Then add your shows to the chart.')));
   keepFocus(world, () => world.replaceChildren(...extras, ...Object.entries(places).map(([id, p]) => {
     const s = shows[id];
     const pin = el('button', { className: pinClass(s) + (s.id === selected ? ' selected' : '') + (test(s) ? '' : ' dim'),
@@ -1091,8 +1110,8 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- AniList ---------- */
-const QUERY = `query ($user: String, $chunk: Int) {
-  MediaListCollection(userName: $user, type: ANIME, chunk: $chunk, perChunk: 500) {
+const QUERY = `query ($user: String, $userId: Int, $chunk: Int) {
+  MediaListCollection(userName: $user, userId: $userId, type: ANIME, chunk: $chunk, perChunk: 500) {
     hasNextChunk
     user { name }
     lists { entries {
@@ -1124,19 +1143,30 @@ function toShow({ media: m, ...entry }) {
   });
 }
 
+// Every request goes through here. With a token, AniList answers as the signed-in user, so private entries come too.
+async function anilist(query, variables, token) {
+  const res = await fetch('https://graphql.anilist.co', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({ query, variables })
+  });
+  if (res.status === 429) throw new Error('AniList is limiting requests. Wait a minute and try again.');
+  const body = await res.json().catch(() => null);
+  if (res.ok && body?.data) return body.data;
+  const message = body?.errors?.[0]?.message || `error ${res.status}`;
+  // A sign-in that has expired or been revoked comes back as 400 or 401 with "Invalid token".
+  if (token && (res.status === 401 || /invalid token|unauthori[sz]ed/i.test(message))) throw Object.assign(new Error(message), { signedOut: true });
+  throw new Error(`AniList said: ${message}`);
+}
+
 async function fetchList(user) {
   const shows = {};
   let name = user;
+  const mine = signedInAs(user);
+  const vars = mine ? { userId: auth.id } : { user };
   for (let chunk = 1; chunk <= 100; chunk++) {
-    const res = await fetch('https://graphql.anilist.co', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ query: QUERY, variables: { user, chunk } })
-    });
-    if (res.status === 429) throw new Error('AniList is limiting requests. Wait a minute and try again.');
-    const body = await res.json().catch(() => null);
-    const data = body?.data?.MediaListCollection;
-    if (!res.ok || !data) throw new Error(`AniList said: ${body?.errors?.[0]?.message || `error ${res.status}`}`);
+    const data = (await anilist(QUERY, { ...vars, chunk }, mine ? auth.token : '')).MediaListCollection;
+    if (!data) throw new Error('AniList sent back no list.');
     name = data.user?.name || name;
     for (const list of data.lists) for (const e of list.entries) if (e.status !== 'PLANNING' && e.media) shows[e.media.id] = toShow(e);
     if (!data.hasNextChunk) break;
@@ -1153,6 +1183,7 @@ async function sync(user, update = false) {
   $('loadBtn').textContent = 'Syncing…';
   try {
     const { name, shows } = await fetchList(user);
+    if (signedInAs(user) && auth.name !== name) { auth.name = name; saveAuth(); }
     const key = keyOf(name);
     const account = state.accounts[key] ||= { user: name, shows: {}, places: {} };
     let added = 0, changed = 0;
@@ -1175,11 +1206,87 @@ async function sync(user, update = false) {
       { action: 'Update details', run: () => sync(name, true), stay: true });
     else toast(added ? `${plural(added, 'new show')} added.` : 'Nothing new on AniList.');
   } catch (err) {
-    toast(err instanceof TypeError ? 'Could not reach AniList. Check your connection and try again.' : err.message, { error: true });
+    if (err.signedOut) {
+      signOut();
+      toast('Your AniList sign-in has ended. Sign in again from the menu, or press Sync to read your public list.', { error: true });
+    } else toast(err instanceof TypeError ? 'Could not reach AniList. Check your connection and try again.' : err.message, { error: true });
   } finally {
     $('loadBtn').disabled = false;
     $('update').disabled = !acc().user;
     $('loadBtn').textContent = 'Sync';
+  }
+}
+
+/* ---------- AniList sign-in ----------
+   Kept apart from the chart under its own key, so it never goes into a backup file.
+   auth: { clientId, token, id, name, expires } */
+const AUTH_KEY = 'aniaxis-anilist';
+let auth = {};
+function loadAuth() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(AUTH_KEY)); } catch { /* unreadable: start signed out */ }
+  auth = {};
+  if (!isObj(raw)) return;
+  if (typeof raw.clientId === 'string' && /^\d+$/.test(raw.clientId)) auth.clientId = raw.clientId;
+  if (typeof raw.token === 'string' && raw.token && Number.isInteger(raw.id) && typeof raw.name === 'string' && raw.name
+    && !(Number.isFinite(raw.expires) && raw.expires < Date.now())) Object.assign(auth, { token: raw.token, id: raw.id, name: raw.name, expires: raw.expires });
+}
+function saveAuth() {
+  try { localStorage.setItem(AUTH_KEY, JSON.stringify(auth)); } catch { /* stays signed in until reload */ }
+  showAuth();
+}
+const signedInAs = user => !!(auth.token && user && user.toLowerCase() === auth.name.toLowerCase());
+function signOut() {
+  auth = { clientId: auth.clientId };
+  saveAuth();
+}
+function showAuth() {
+  const on = !!auth.token;
+  $('signin').firstChild.textContent = on ? 'Sign out of AniList' : 'Sign in with AniList';
+  $('signinNote').textContent = on ? `Signed in as ${auth.name}. Private entries are included.` : 'Include your private entries. AniAxis only reads.';
+  $('user').title = on ? `Signed in to AniList as ${auth.name}` : '';
+}
+const here = () => location.origin + location.pathname;
+
+$('signin').onclick = () => {
+  if (auth.token) {
+    signOut();
+    toast('Signed out of AniList. Sync now reads public lists only. To remove AniAxis from your account too, open AniList Settings → Apps.', { stay: true });
+    return;
+  }
+  $('signinHere').textContent = here();
+  $('signinId').value = auth.clientId || '';
+  $('signinBox').showModal();
+  $('signinId').focus();
+};
+$('signinCancel').onclick = () => $('signinBox').close();
+$('signinForm').onsubmit = e => {
+  e.preventDefault();
+  const id = $('signinId').value.trim();
+  if (!/^\d+$/.test(id)) { toast('Paste the ID number of your AniList app first.', { error: true }); $('signinId').focus(); return; }
+  auth.clientId = id;
+  saveAuth();
+  location.href = `https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(id)}&response_type=token`;
+};
+
+// AniList sends the sign-in back after # in the page address. It is read once, then taken out of the address.
+async function finishSignIn() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const token = params.get('access_token'), refused = params.get('error');
+  if (!token && !refused) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (refused) { toast('AniList sign-in was cancelled.'); return; }
+  try {
+    const me = (await anilist('query { Viewer { id name } }', {}, token)).Viewer;
+    if (!Number.isInteger(me?.id) || !me.name) throw new Error('AniList did not say who you are.');
+    const life = Number(params.get('expires_in'));
+    Object.assign(auth, { token, id: me.id, name: me.name, expires: life > 0 ? Date.now() + life * 1000 : undefined });
+    saveAuth();
+    toast(`Signed in to AniList as ${me.name}.`);
+    $('user').value = me.name;
+    await sync(me.name);
+  } catch (err) {
+    toast(`AniList sign-in did not work: ${err instanceof TypeError ? 'could not reach AniList.' : err.message}`, { error: true });
   }
 }
 
@@ -1269,7 +1376,7 @@ $('wipeCancel').onclick = () => $('wipeBox').close();
 $('wipeForm').onsubmit = e => {
   e.preventDefault();
   if ($('wipeGo').disabled) return;
-  if (new FormData(e.target).get('scope') === 'all') state = fresh();
+  if (new FormData(e.target).get('scope') === 'all') { state = fresh(); signOut(); }
   else { delete state.accounts[state.current]; state.current = Object.keys(state.accounts)[0] || ''; }
   // Older copies would otherwise bring erased shows back.
   localStorage.removeItem(OLD_KEY);
@@ -1283,6 +1390,7 @@ $('wipeForm').onsubmit = e => {
 
 // Follow changes made in another tab, so two open tabs cannot overwrite each other.
 addEventListener('storage', e => {
+  if (e.key === AUTH_KEY) { loadAuth(); showAuth(); return; }
   if (e.key !== KEY || !e.newValue) return;
   try { state = clean(JSON.parse(e.newValue)); render(); } catch { /* keep what is on screen */ }
 });
@@ -1302,7 +1410,10 @@ $('theme').onchange = e => { setTheme(e.target.value); try { localStorage.setIte
 state = load();
 if (!localStorage.getItem(KEY) && phone.matches) state.size = 36;
 $('user').value = acc().user;
+loadAuth();
+showAuth();
 arrange();
+finishSignIn();
 </script>
 </body>
 </html>
