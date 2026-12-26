@@ -113,6 +113,10 @@
   .stage.editing #top { margin:0 85px; }
   .zoom button, .edit { padding:2px 9px; font-size:13px; background:var(--panel); }
   #zoomReset { min-width:56px; font-variant-numeric:tabular-nums; }
+  #fullscreen { display:grid; place-content:center; }
+  #fullscreen svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  #fullscreen .leave, #fullscreen[aria-pressed=true] .enter { display:none; }
+  #fullscreen[aria-pressed=true] .leave { display:inline; }
   .quad { position:absolute; color:var(--muted); font-size:13px; font-weight:600; pointer-events:none; padding:10px 14px; }
   .tick { position:absolute; font-size:11px; font-weight:700; line-height:14px; color:var(--muted); pointer-events:none; }
   .tick.x { top:calc(50% + 5px); transform:translateX(-50%); }
@@ -223,6 +227,8 @@
     .edit { display:none; margin-left:4px; }
     .stage.editing .edit { display:block; }
     .stage.editing .zoom { display:none; }
+    /* the four chart buttons need the right of the top row, so its label moves left */
+    .stage:not(.editing) #top { grid-area:1/1/2/3; text-align:left; padding-left:4px; }
     .stage.editing #top { margin:2px 0 2px 70px; }
     .quad { font-size:11px; padding:7px 8px; max-width:44%; }
 
@@ -292,6 +298,11 @@
   .mini { border-radius:50%; }
   #details:not(.none) .scores b { font-weight:700; }
   @media (max-width:760px) and (min-height:501px) { .quad { font-size:15px; padding:12px 13px; max-width:49%; white-space:nowrap; } .stage .end { font-size:18px; } .head h2 { font-size:21px; } .stage { padding-left:4px; padding-right:4px; } }
+  /* Full screen: just the chart and its labels. Details still open over it when a show is clicked. */
+  .full header, .full #aside { display:none; }
+  .full #details.none { display:none; }
+  .full main { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  @media (min-width:1101px) and (min-height:501px) { .full #details { position:fixed; right:0; top:44px; bottom:0; z-index:30; box-shadow:-10px 0 30px var(--shadow); } }
 </style>
 </head>
 <body>
@@ -356,7 +367,7 @@
     <input type="text" class="end" id="top" readonly tabindex="-1" aria-label="Top label">
     <input type="text" class="end" id="left" readonly tabindex="-1" aria-label="Left label">
     <button class="edit" id="editLabels" aria-pressed="false">Edit labels</button>
-    <div class="zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomReset" title="Show the whole chart">100%</button><button id="zoomIn" aria-label="Zoom in">+</button></div>
+    <div class="zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomReset" title="Show the whole chart">100%</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="fullscreen" aria-label="Full screen" title="Full screen (F)" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="enter" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="leave" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button></div>
     <div id="chart"><div id="world"></div></div>
     <input type="text" class="end" id="right" readonly tabindex="-1" aria-label="Right label">
     <input type="text" class="end" id="bottom" readonly tabindex="-1" aria-label="Bottom label">
@@ -884,6 +895,21 @@ $('zoomIn').onclick = () => zoomBy(1.5);
 $('zoomOut').onclick = () => zoomBy(1 / 1.5);
 $('zoomReset').onclick = () => zoomBy(0);
 
+// Where the browser has no full screen for pages (iPhone), the chart still fills the window.
+function fullscreen(on) {
+  document.body.classList.toggle('full', on);
+  $('fullscreen').setAttribute('aria-pressed', on);
+  $('fullscreen').setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+  $('fullscreen').title = on ? 'Exit full screen (F)' : 'Full screen (F)';
+  const root = document.documentElement;
+  if (on) root.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen();
+  dodge();
+}
+const isFull = () => document.body.classList.contains('full');
+$('fullscreen').onclick = () => fullscreen(!isFull());
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isFull()) fullscreen(false); });
+
 // Drag empty space to pan; two fingers pinch.
 const fingers = new Map();
 $('chart').addEventListener('pointerdown', e => {
@@ -1045,11 +1071,16 @@ function draggable(node, id) {
 // Arrow keys nudge the selected cover, Delete removes it, Escape closes the details.
 addEventListener('keydown', e => {
   if (e.target.matches('input, select') || $('wipeBox').open) return;
-  if (e.key === 'Escape') { $('menu').open = false; return select(null); }
+  if (e.key === 'Escape') {
+    $('menu').open = false;
+    if (selected === null && isFull()) fullscreen(false);
+    return select(null);
+  }
   if (!e.ctrlKey && !e.metaKey && !e.altKey) {
     if (e.key === '+' || e.key === '=') return zoomBy(1.5);
     if (e.key === '-') return zoomBy(1 / 1.5);
     if (e.key === '0') return zoomBy(0);
+    if (e.key === 'f') return fullscreen(!isFull());
   }
   const p = acc().places[selected];
   if (!p) return;

@@ -9,6 +9,8 @@ Plot the anime you have watched on two axes: forgettable to memorable, and disli
 3. Click a show for its details, or to place it precisely.
 4. Scroll, pinch or use the buttons to zoom, and drag empty space to move around.
 
+The button at the chart's top right, or `F`, shows the chart full screen. Press it again or `Esc` to leave.
+
 Selecting a show draws its constellation: lines to the shows on your chart most like it, by genre and studio.
 
 Syncing again only adds new shows. Your chart is saved in your browser and stays there until you erase it from the menu or clear the browser's site data. Use **Menu → Back up to a file** to keep a copy or move to another device.
