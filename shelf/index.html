@@ -1,76 +1,33 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Orrery</title>
-<script>try { document.documentElement.dataset.theme = localStorage.getItem('shelf-theme') || 'dark'; } catch { document.documentElement.dataset.theme = 'dark'; }</script>
-<meta name="description" content="Track anime, manga, TV shows and movies in one list.">
-<meta name="theme-color" content="#10152b">
-<meta name="apple-mobile-web-app-title" content="Orrery">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orrery has moved</title>
+<meta name="robots" content="noindex">
+<style>
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:#070a18; color:#e8ecff; font:16px/1.5 system-ui, sans-serif; text-align:center; padding:24px; box-sizing:border-box; }
+  a { color:#9fb4ff; }
+  p { max-width:30em; margin:.6em auto; }
+</style>
 </head>
 <body>
-<canvas id="sky" aria-hidden="true"></canvas>
-<header>
-  <h1><img src="icon.svg" alt="" width="34" height="34">Orrery</h1>
-  <nav id="kinds" aria-label="Type"></nav>
-  <div class="row actions-bar">
-    <button id="add" class="primary" title="Add a title (N)">Add title</button>
-    <button id="import">Import<span class="long"> AniList</span></button>
-    <button id="stats">Stats</button>
-    <button id="settings">Settings</button>
-  </div>
-</header>
 <main>
-  <aside>
-    <input id="query" type="search" enterkeyhint="search" placeholder="Filter your list" aria-label="Filter your list">
-    <div id="lists"></div>
-    <div class="row list-tools">
-      <button id="newList">New list</button>
-      <button id="editLists" hidden>Edit lists</button>
-    </div>
-    <details>
-      <summary>Genres and filters</summary>
-      <div id="genres" class="chips"></div>
-      <select id="year" aria-label="Year"></select>
-      <select id="country" aria-label="Country"></select>
-    </details>
-  </aside>
-  <section>
-    <div class="row bar">
-      <span id="count" class="muted grow"></span>
-      <select id="sort" aria-label="Sort by">
-        <option value="title">Title</option><option value="score">Score</option><option value="progress">Progress</option>
-        <option value="updated">Last updated</option><option value="added">Last added</option><option value="started">Start date</option>
-        <option value="completed">Finish date</option><option value="year">Release year</option><option value="average">Average score</option>
-        <option value="priority">Priority</option>
-      </select>
-      <button id="view"></button>
-    </div>
-    <div id="empty" hidden>
-      <svg viewBox="0 0 220 110" width="220" height="110" aria-hidden="true"><path d="M14 86 58 40l46 30 38-52 62 34" fill="none" stroke="currentColor" opacity=".4"/><g fill="currentColor"><circle cx="14" cy="86" r="3"/><circle cx="58" cy="40" r="4"/><circle cx="104" cy="70" r="3"/><circle cx="206" cy="52" r="3"/></g><path class="gold" d="M142 4c2 9 5 12 14 14-9 2-12 5-14 14-2-9-5-12-14-14 9-2 12-5 14-14z"/></svg>
-      <h2>Your sky is empty</h2>
-      <p class="muted">Bring over your AniList, or search for something to add.</p>
-      <div class="row"><button id="emptyImport" class="primary">Import from AniList</button><button id="emptyAdd">Add a title</button></div>
-    </div>
-    <div id="results" class="grid"></div>
-    <div id="none" hidden></div>
-    <button id="online" hidden></button>
-    <button id="more" hidden>Show more</button>
-  </section>
+  <h1>Orrery has moved</h1>
+  <p id="msg">Taking you to its new address…</p>
+  <p><a id="go" href="https://zeblast.github.io/Orrery/">Open Orrery</a> · <a href="https://github.com/ZeBlast/Orrery">Source on GitHub</a></p>
+  <p>Your library is saved in this browser and opens at the new address too.</p>
 </main>
-<footer>
-  <a href="https://www.themoviedb.org/" target="_blank" rel="noopener"><img src="tmdb.svg" alt="TMDB" width="92" height="12"></a>
-  <p>This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>
-  <p>Not affiliated with AniList.</p>
-</footer>
-<dialog id="dialog"></dialog>
-<div id="toast" role="status" hidden></div>
-<input id="file" type="file" accept="application/json" hidden>
-<script type="module" src="app.js"></script>
+<script>
+// Remove the old offline copy so this address stops showing the old app.
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations()
+  .then(rs => rs.forEach(r => { if (new URL(r.scope).pathname.endsWith('/shelf/')) r.unregister(); })).catch(() => {});
+if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (k.startsWith('shelf-shell')) caches.delete(k); })).catch(() => {});
+// Go to the new address only once it is live, so nobody lands on a missing page.
+const target = 'https://zeblast.github.io/Orrery/';
+fetch(target, { method: 'HEAD', cache: 'no-store' })
+  .then(r => { if (r.ok) location.replace(target + location.search + location.hash); else throw 0; })
+  .catch(() => { document.getElementById('msg').textContent = 'Orrery now lives in its own repository. Its new web address is not open yet.'; });
+</script>
 </body>
 </html>
